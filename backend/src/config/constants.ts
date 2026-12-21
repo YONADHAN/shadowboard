@@ -1,0 +1,76 @@
+export const USER_ROLES = ['USER', 'ADMIN'] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+export const ROLE = {
+  USER: 'USER',
+  ADMIN: 'ADMIN',
+} as const satisfies Record<UserRole, UserRole>;
+
+export const OTP_PURPOSES = ['EMAIL_VERIFICATION', 'PASSWORD_RESET'] as const;
+export type OtpPurpose = (typeof OTP_PURPOSES)[number];
+
+export const OTP_PURPOSE = {
+  EMAIL_VERIFICATION: 'EMAIL_VERIFICATION',
+  PASSWORD_RESET: 'PASSWORD_RESET',
+} as const satisfies Record<OtpPurpose, OtpPurpose>;
+
+export const SESSION_REVOCATION_REASONS = [
+  'ROTATED',
+  'LOGOUT',
+  'LOGOUT_ALL',
+  'REUSE_DETECTED',
+  'ACCOUNT_INACTIVE',
+] as const;
+export type SessionRevocationReason = (typeof SESSION_REVOCATION_REASONS)[number];
+
+export const AUTH = {
+  OTP_LENGTH: 6,
+  VERIFICATION_TOKEN_BYTES: 32,
+  REFRESH_TOKEN_BYTES: 48,
+  PASSWORD_MIN_LENGTH: 12,
+  PASSWORD_MAX_LENGTH: 128,
+  NAME_MAX_LENGTH: 100,
+  EMAIL_MAX_LENGTH: 254,
+  REFRESH_COOKIE_PATH: '/api/auth',
+  CSRF_HEADER: 'x-csrf-protection',
+  CSRF_HEADER_VALUE: '1',
+} as const;
+
+export const RATE_LIMITS = {
+  REGISTER: { max: 5, timeWindow: '1 hour' },
+  LOGIN_IP: { max: 20, timeWindow: '15 minutes' },
+  LOGIN_ACCOUNT: { max: 5, timeWindow: '15 minutes' },
+  VERIFY_IP: { max: 20, timeWindow: '15 minutes' },
+  VERIFY_ACCOUNT: { max: 10, timeWindow: '15 minutes' },
+  RESEND_IP: { max: 10, timeWindow: '1 hour' },
+  RESEND_ACCOUNT: { max: 5, timeWindow: '1 hour' },
+  REFRESH: { max: 60, timeWindow: '15 minutes' },
+} as const;
+
+export const ERROR_CODES = {
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
+  EMAIL_NOT_VERIFIED: 'EMAIL_NOT_VERIFIED',
+  ACCOUNT_DISABLED: 'ACCOUNT_DISABLED',
+  TOKEN_MISSING: 'TOKEN_MISSING',
+  TOKEN_INVALID: 'TOKEN_INVALID',
+  TOKEN_EXPIRED: 'TOKEN_EXPIRED',
+  REFRESH_TOKEN_MISSING: 'REFRESH_TOKEN_MISSING',
+  REFRESH_TOKEN_INVALID: 'REFRESH_TOKEN_INVALID',
+  REFRESH_TOKEN_EXPIRED: 'REFRESH_TOKEN_EXPIRED',
+  REFRESH_TOKEN_REVOKED: 'REFRESH_TOKEN_REVOKED',
+  REFRESH_TOKEN_REUSED: 'REFRESH_TOKEN_REUSED',
+  INVALID_VERIFICATION_TOKEN: 'INVALID_VERIFICATION_TOKEN',
+  VERIFICATION_TOKEN_EXPIRED: 'VERIFICATION_TOKEN_EXPIRED',
+  VERIFICATION_TOKEN_USED: 'VERIFICATION_TOKEN_USED',
+  INVALID_OTP: 'INVALID_OTP',
+  CSRF_REJECTED: 'CSRF_REJECTED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  RATE_LIMITED: 'RATE_LIMITED',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+} as const;
+export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

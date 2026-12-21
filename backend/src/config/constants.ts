@@ -23,6 +23,37 @@ export const SESSION_REVOCATION_REASONS = [
 ] as const;
 export type SessionRevocationReason = (typeof SESSION_REVOCATION_REASONS)[number];
 
+export const POLICY_STATUSES = ['ACTIVE', 'INACTIVE', 'ARCHIVED'] as const;
+export type PolicyStatus = (typeof POLICY_STATUSES)[number];
+
+export const POLICY_CATEGORIES = [
+  'SECURITY',
+  'PRIVACY',
+  'HR',
+  'FINANCE',
+  'LEGAL',
+  'COMPLIANCE',
+  'OPERATIONS',
+  'IT',
+  'HEALTH_SAFETY',
+  'ETHICS',
+  'OTHER',
+] as const;
+export type PolicyCategory = (typeof POLICY_CATEGORIES)[number];
+
+export const INGESTION_STATUSES = ['PENDING', 'PROCESSING', 'READY', 'FAILED'] as const;
+export type IngestionStatus = (typeof INGESTION_STATUSES)[number];
+
+export const POLICY_LIMITS = {
+  TITLE_MAX_LENGTH: 200,
+  DESCRIPTION_MAX_LENGTH: 2000,
+  FILENAME_MAX_LENGTH: 255,
+  STORAGE_PATH_MAX_LENGTH: 1024,
+  SEARCH_MAX_LENGTH: 100,
+  PAGE_SIZE_DEFAULT: 10,
+  PAGE_SIZE_MAX: 100,
+} as const;
+
 export const AUTH = {
   OTP_LENGTH: 6,
   VERIFICATION_TOKEN_BYTES: 32,
@@ -69,6 +100,9 @@ export const ERROR_CODES = {
   CSRF_REJECTED: 'CSRF_REJECTED',
   FORBIDDEN: 'FORBIDDEN',
   NOT_FOUND: 'NOT_FOUND',
+  POLICY_NOT_FOUND: 'POLICY_NOT_FOUND',
+  POLICY_VERSION_NOT_FOUND: 'POLICY_VERSION_NOT_FOUND',
+  POLICY_VERSION_NOT_READY: 'POLICY_VERSION_NOT_READY',
   CONFLICT: 'CONFLICT',
   RATE_LIMITED: 'RATE_LIMITED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',

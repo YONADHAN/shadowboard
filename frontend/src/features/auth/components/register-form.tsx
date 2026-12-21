@@ -4,7 +4,7 @@ import { Input } from '../../../components/ui/input';
 import type { RegisterRequest } from '../../../contracts/auth/auth.contract';
 import { useRegisterMutation } from '../../../hooks/use-auth';
 import { getApiError, getApiErrorMessage } from '../../../lib/utils';
-import { FormAlert } from './auth-shell';
+import { FormAlert } from '../../../components/common/form-alert';
 
 type FieldErrors = Partial<Record<keyof RegisterRequest | 'confirmPassword', string>>;
 

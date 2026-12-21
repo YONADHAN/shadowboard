@@ -9,6 +9,12 @@ export const API_ENDPOINTS = {
     logoutAll: '/auth/logout-all',
     me: '/auth/me',
   },
+  policies: {
+    list: '/policies',
+    create: '/policies',
+    detail: (policyId: string) => `/policies/${encodeURIComponent(policyId)}`,
+    versions: (policyId: string) => `/policies/${encodeURIComponent(policyId)}/versions`,
+  },
   system: {
     health: '/system/health',
     adminOverview: '/system/admin/overview',

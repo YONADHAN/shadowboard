@@ -1,10 +1,12 @@
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom';
 import { ProtectedLayout } from '../components/layout/protected-layout';
 import { LoginPage } from '../features/auth/pages/login-page';
 import { RegisterPage } from '../features/auth/pages/register-page';
 import { VerifyEmailPage } from '../features/auth/pages/verify-email-page';
 import { AdminDashboard } from '../features/dashboard/pages/admin-dashboard';
 import { UserDashboard } from '../features/dashboard/pages/user-dashboard';
+import { PoliciesPage } from '../features/policies/pages/policies-page';
+import { PolicyDetailsPage } from '../features/policies/pages/policy-details-page';
 import { PATHS } from './paths';
 import { PublicOnlyRoute } from './public-routes';
 import { RoleGuard } from './role-guard';
@@ -24,12 +26,16 @@ const router = createBrowserRouter([
       { path: PATHS.root, element: <Navigate to={PATHS.dashboard} replace /> },
       { path: PATHS.dashboard, element: <UserDashboard /> },
       {
-        path: PATHS.admin,
         element: (
           <RoleGuard allowedRoles={['ADMIN']}>
-            <AdminDashboard />
+            <Outlet />
           </RoleGuard>
         ),
+        children: [
+          { path: PATHS.admin, element: <AdminDashboard /> },
+          { path: PATHS.adminPolicies, element: <PoliciesPage /> },
+          { path: PATHS.adminPolicyDetails, element: <PolicyDetailsPage /> },
+        ],
       },
     ],
   },

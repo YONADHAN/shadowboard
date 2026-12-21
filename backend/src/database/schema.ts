@@ -1,10 +1,12 @@
-import type { OtpPurpose, SessionRevocationReason, UserRole } from '../config/constants.js';
+import type { IngestionStatus, OtpPurpose, PolicyStatus, SessionRevocationReason, UserRole } from '../config/constants.js';
 
 export const TABLES = {
   USERS: 'users',
   EMAIL_VERIFICATIONS: 'email_verifications',
   OTP_CHALLENGES: 'otp_challenges',
   REFRESH_SESSIONS: 'refresh_sessions',
+  POLICIES: 'policies',
+  POLICY_VERSIONS: 'policy_versions',
   SCHEMA_MIGRATIONS: 'schema_migrations',
 } as const;
 
@@ -55,4 +57,27 @@ export interface RefreshSessionRow {
   replaced_by_session_id: string | null;
   created_at: number;
   last_used_at: number | null;
+}
+
+export interface PolicyRow {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string;
+  status: PolicyStatus;
+  current_version_id: string | null;
+  created_by: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface PolicyVersionRow {
+  id: string;
+  policy_id: string;
+  version_number: number;
+  original_filename: string | null;
+  storage_path: string | null;
+  file_hash: string | null;
+  ingestion_status: IngestionStatus;
+  created_at: number;
 }

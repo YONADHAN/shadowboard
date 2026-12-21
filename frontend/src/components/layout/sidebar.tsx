@@ -18,9 +18,14 @@ export function Sidebar() {
         Dashboard
       </NavLink>
       {user?.role === 'ADMIN' && (
-        <NavLink to={PATHS.admin} className={linkClass}>
-          Admin
-        </NavLink>
+        <>
+          <NavLink to={PATHS.admin} end className={linkClass}>
+            Admin
+          </NavLink>
+          <NavLink to={PATHS.adminPolicies} className={linkClass}>
+            Policies
+          </NavLink>
+        </>
       )}
     </nav>
   );

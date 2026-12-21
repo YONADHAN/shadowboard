@@ -5,7 +5,7 @@ import { Input } from '../../../components/ui/input';
 import { useResendVerificationMutation, useVerifyOtpMutation } from '../../../hooks/use-auth';
 import { getApiErrorMessage } from '../../../lib/utils';
 import { PATHS } from '../../../routes/paths';
-import { FormAlert } from './auth-shell';
+import { FormAlert } from '../../../components/common/form-alert';
 
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN_SECONDS = 60;

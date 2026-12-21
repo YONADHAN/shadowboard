@@ -6,7 +6,7 @@ import { AUTH_ERROR_CODES, type AuthUser } from '../../../contracts/auth/auth.co
 import { useLoginMutation } from '../../../hooks/use-auth';
 import { getApiError, getApiErrorMessage } from '../../../lib/utils';
 import { PATHS } from '../../../routes/paths';
-import { FormAlert } from './auth-shell';
+import { FormAlert } from '../../../components/common/form-alert';
 
 export function LoginForm({ onSuccess }: { onSuccess: (user: AuthUser) => void }) {
   const [email, setEmail] = useState('');

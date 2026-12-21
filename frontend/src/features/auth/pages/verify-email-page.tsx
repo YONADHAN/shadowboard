@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { PATHS } from '../../../routes/paths';
-import { AuthShell, FormAlert } from '../components/auth-shell';
+import { FormAlert } from '../../../components/common/form-alert';
+import { AuthShell } from '../components/auth-shell';
 import { EmailVerificationForm } from '../components/email-verification-form';
 import { OtpVerificationForm } from '../components/otp-verification-form';
 

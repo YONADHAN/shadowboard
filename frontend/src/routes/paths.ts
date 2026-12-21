@@ -7,8 +7,14 @@ export const PATHS = {
   verifyEmail: '/verify-email',
   dashboard: '/dashboard',
   admin: '/admin',
+  adminPolicies: '/admin/policies',
+  adminPolicyDetails: '/admin/policies/:policyId',
 } as const;
 
 export function homePathForRole(role: UserRole): string {
   return role === 'ADMIN' ? PATHS.admin : PATHS.dashboard;
+}
+
+export function policyDetailsPath(policyId: string): string {
+  return `${PATHS.adminPolicies}/${encodeURIComponent(policyId)}`;
 }

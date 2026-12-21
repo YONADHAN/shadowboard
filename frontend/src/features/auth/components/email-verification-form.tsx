@@ -5,7 +5,7 @@ import { AUTH_ERROR_CODES } from '../../../contracts/auth/auth.contract';
 import { useVerifyEmailMutation } from '../../../hooks/use-auth';
 import { getApiError, getApiErrorMessage } from '../../../lib/utils';
 import { PATHS } from '../../../routes/paths';
-import { FormAlert } from './auth-shell';
+import { FormAlert } from '../../../components/common/form-alert';
 
 export function EmailVerificationForm({ token, onRequestCode }: { token: string; onRequestCode: () => void }) {
   const verifyMutation = useVerifyEmailMutation();

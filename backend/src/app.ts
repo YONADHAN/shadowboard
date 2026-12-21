@@ -10,6 +10,7 @@ import { registerErrorHandler } from './middlewares/error-handler.js';
 import { registerRateLimiter } from './middlewares/rate-limiter.js';
 import { registerRequestTracer } from './middlewares/request-tracer.js';
 import { authRoutes } from './routes/auth.routes.js';
+import { policyRoutes } from './routes/policy.routes.js';
 import { systemRoutes } from './routes/system.routes.js';
 import { loggerOptions } from './utils/logger.js';
 import { generateRequestId } from './utils/request-id.js';
@@ -51,6 +52,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     rateLimitEnabled: options.rateLimitEnabled ?? env.RATE_LIMIT_ENABLED,
   });
   await app.register(systemRoutes, { prefix: '/api/system' });
+  await app.register(policyRoutes, { prefix: '/api/policies' });
 
   app.addHook('onClose', async () => {
     closeDatabase();

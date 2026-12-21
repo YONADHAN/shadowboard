@@ -6,7 +6,6 @@ export default defineConfig({
     exclude: [
       'tests/integration/analysis.integration.test.ts',
       'tests/integration/ingestion.integration.test.ts',
-      'tests/integration/policy.integration.test.ts',
       'tests/unit/chunker.test.ts',
       'tests/unit/embedder.test.ts',
       'tests/unit/output-validator.test.ts',

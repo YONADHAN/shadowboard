@@ -20,6 +20,9 @@ export const API_ENDPOINTS = {
     versionChunks: (policyId: string, versionId: string) =>
       `/policies/${encodeURIComponent(policyId)}/versions/${encodeURIComponent(versionId)}/chunks`,
   },
+  retrieval: {
+    search: '/retrieval/search',
+  },
   ingestion: {
     job: (jobId: string) => `/ingestion/${encodeURIComponent(jobId)}`,
     retry: (jobId: string) => `/ingestion/${encodeURIComponent(jobId)}/retry`,

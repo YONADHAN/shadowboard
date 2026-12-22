@@ -64,3 +64,24 @@ export function createAuthRateLimiters(app: FastifyInstance, enabled: boolean): 
     refresh: [limiter(app, 'refresh', RATE_LIMITS.REFRESH, 'ip')],
   };
 }
+
+export function createRetrievalRateLimiter(app: FastifyInstance, enabled: boolean): preHandlerAsyncHookHandler[] {
+  if (!enabled) {
+    return [];
+  }
+  const check = app.createRateLimit({
+    max: RATE_LIMITS.RETRIEVAL.max,
+    timeWindow: RATE_LIMITS.RETRIEVAL.timeWindow,
+    keyGenerator: (request) => `retrieval:${request.authUser?.id ?? request.ip}`,
+  });
+  return [
+    async function enforceRetrievalRateLimit(request: FastifyRequest, reply: FastifyReply) {
+      const result = await check(request);
+      if (result.isAllowed || !result.isExceeded) {
+        return;
+      }
+      reply.header('retry-after', result.ttlInSeconds);
+      throw ApiError.tooManyRequests(`Too many searches. Try again in ${result.ttlInSeconds} seconds.`);
+    },
+  ];
+}

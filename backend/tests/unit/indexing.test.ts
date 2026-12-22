@@ -18,7 +18,12 @@ describe('buildFtsQuery', () => {
   });
 
   it('neutralises FTS5 operators and punctuation', () => {
-    expect(buildFtsQuery('NEAR(") AND * OR -access')).toBe('"near" OR "and" OR "or" OR "access"');
+    expect(buildFtsQuery('NEAR(") AND * OR -access')).toBe('"near" OR "access"');
+  });
+
+  it('drops stopwords but keeps them when nothing else remains', () => {
+    expect(buildFtsQuery('Can employees share their passwords?')).toBe('"employees" OR "share" OR "passwords"');
+    expect(buildFtsQuery('what is this')).toBe('"what" OR "is" OR "this"');
   });
 
   it('returns null when there are no searchable words', () => {

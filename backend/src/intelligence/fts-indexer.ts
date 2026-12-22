@@ -1,4 +1,5 @@
 import { getDatabase } from '../database/connection.js';
+import { extractQueryTerms } from './query-terms.js';
 
 export interface FtsChunk {
   chunkId: string;
@@ -17,12 +18,11 @@ export interface FtsMatch {
 const MAX_QUERY_TERMS = 32;
 
 export function buildFtsQuery(text: string): string | null {
-  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  const uniqueWords = [...new Set(words)].slice(0, MAX_QUERY_TERMS);
-  if (uniqueWords.length === 0) {
+  const terms = extractQueryTerms(text).slice(0, MAX_QUERY_TERMS);
+  if (terms.length === 0) {
     return null;
   }
-  return uniqueWords.map((word) => `"${word}"`).join(' OR ');
+  return terms.map((term) => `"${term}"`).join(' OR ');
 }
 
 export function addChunksToFtsIndex(chunks: FtsChunk[]): void {
@@ -67,7 +67,7 @@ export function searchFtsIndex(queryText: string, limit: number): FtsMatch[] {
          AND p.status = 'ACTIVE'
          AND p.deleted_at IS NULL
          AND v.ingestion_status = 'READY'
-       ORDER BY score
+       ORDER BY score, f.chunk_id
        LIMIT @limit`,
     )
     .all({ ftsQuery, limit }) as FtsMatch[];

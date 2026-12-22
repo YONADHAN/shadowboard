@@ -25,6 +25,9 @@ export function Sidebar() {
           <NavLink to={PATHS.adminPolicies} className={linkClass}>
             Policies
           </NavLink>
+          <NavLink to={PATHS.adminRetrieval} className={linkClass}>
+            Retrieval test
+          </NavLink>
         </>
       )}
     </nav>

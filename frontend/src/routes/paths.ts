@@ -10,6 +10,7 @@ export const PATHS = {
   adminPolicies: '/admin/policies',
   adminPolicyDetails: '/admin/policies/:policyId',
   adminPolicyVersion: '/admin/policies/:policyId/versions/:versionId',
+  adminRetrieval: '/admin/retrieval',
 } as const;
 
 export function homePathForRole(role: UserRole): string {

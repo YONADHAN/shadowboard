@@ -76,6 +76,19 @@ export const CHUNKING = {
   CHARACTERS_PER_TOKEN: 4,
 } as const;
 
+export const RETRIEVAL = {
+  QUERY_MIN_LENGTH: 3,
+  QUERY_MAX_LENGTH: 2000,
+  DEFAULT_LIMIT: 8,
+  MAX_LIMIT: 20,
+  CANDIDATE_LIMIT: 30,
+  RRF_K: 60,
+  REQUEST_BODY_LIMIT_BYTES: 16 * 1024,
+} as const;
+
+export const RELEVANCE_DECISIONS = ['EVIDENCE_FOUND', 'INSUFFICIENT_EVIDENCE'] as const;
+export type RelevanceDecision = (typeof RELEVANCE_DECISIONS)[number];
+
 export const CHUNK_PAGE_SIZE = {
   DEFAULT: 20,
   MAX: 100,
@@ -113,6 +126,7 @@ export const RATE_LIMITS = {
   RESEND_IP: { max: 10, timeWindow: '1 hour' },
   RESEND_ACCOUNT: { max: 5, timeWindow: '1 hour' },
   REFRESH: { max: 60, timeWindow: '15 minutes' },
+  RETRIEVAL: { max: 30, timeWindow: '1 minute' },
 } as const;
 
 export const ERROR_CODES = {
@@ -144,6 +158,7 @@ export const ERROR_CODES = {
   INGESTION_JOB_NOT_RETRYABLE: 'INGESTION_JOB_NOT_RETRYABLE',
   INVALID_FILE: 'INVALID_FILE',
   FILE_TOO_LARGE: 'FILE_TOO_LARGE',
+  RETRIEVAL_UNAVAILABLE: 'RETRIEVAL_UNAVAILABLE',
   DUPLICATE_DOCUMENT: 'DUPLICATE_DOCUMENT',
   CONFLICT: 'CONFLICT',
   RATE_LIMITED: 'RATE_LIMITED',

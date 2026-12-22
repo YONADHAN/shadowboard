@@ -8,7 +8,6 @@ export default defineConfig({
     exclude: [
       'tests/integration/analysis.integration.test.ts',
       'tests/unit/output-validator.test.ts',
-      'tests/unit/relevance-gate.test.ts',
       'tests/unit/retriever.test.ts',
     ],
     environment: 'node',

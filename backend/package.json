@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:migrate": "tsx src/database/init.ts",
-    "seed:admin": "tsx src/scripts/seed-admin.ts"
+    "seed:admin": "tsx src/scripts/seed-admin.ts",
+    "eval:retrieval": "tsx tests/evaluation/evaluate-retrieval.ts --cases"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",

@@ -72,12 +72,23 @@ const envSchema = z
     INGESTION_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
     INGESTION_RETRY_DELAY_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
     INGESTION_LEASE_SECONDS: z.coerce.number().int().min(30).max(86400).default(600),
+
+    RETRIEVAL_STRONG_DISTANCE: z.coerce.number().min(0).max(2).default(0.55),
+    RETRIEVAL_SUPPORTED_DISTANCE: z.coerce.number().min(0).max(2).default(0.65),
+    RETRIEVAL_MIN_KEYWORD_COVERAGE: z.coerce.number().min(0).max(1).default(0.5),
   })
   .transform((raw) => ({
     ...raw,
     COOKIE_SECURE: raw.COOKIE_SECURE ?? raw.NODE_ENV === 'production',
   }))
   .superRefine((value, ctx) => {
+    if (value.RETRIEVAL_STRONG_DISTANCE > value.RETRIEVAL_SUPPORTED_DISTANCE) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RETRIEVAL_STRONG_DISTANCE'],
+        message: 'RETRIEVAL_STRONG_DISTANCE must not be greater than RETRIEVAL_SUPPORTED_DISTANCE',
+      });
+    }
     if (value.COOKIE_SAMESITE === 'none' && !value.COOKIE_SECURE) {
       ctx.addIssue({
         code: 'custom',

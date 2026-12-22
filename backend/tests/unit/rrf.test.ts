@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fuseWithRrf, reciprocalRank } from '../../src/intelligence/rrf.js';
 
-const bm25 = (chunkId: string, rank: number) => ({ chunkId, rank, score: -10 + rank });
-const vector = (chunkId: string, rank: number) => ({ chunkId, rank, distance: 0.1 * rank });
+const bm25 = (chunkId: string, rank: number) => ({ chunkId, rank, score: -10 + rank, stableKey: `key-${chunkId}` });
+const vector = (chunkId: string, rank: number) => ({ chunkId, rank, distance: 0.1 * rank, stableKey: `key-${chunkId}` });
 
 describe('fuseWithRrf', () => {
   it('uses the standard 1 / (k + rank) formula with k = 60 by default', () => {
@@ -15,6 +15,7 @@ describe('fuseWithRrf', () => {
     const [top] = fuseWithRrf([bm25('a', 2)], [vector('a', 3)], 10);
     expect(top).toEqual({
       chunkId: 'a',
+      stableKey: 'key-a',
       rrfScore: 1 / 62 + 1 / 63,
       bm25Rank: 2,
       bm25Score: -8,
@@ -51,6 +52,14 @@ describe('fuseWithRrf', () => {
     const second = fuseWithRrf([bm25('z', 1), bm25('y', 2)], [vector('y', 1), vector('z', 2)], 10);
     expect(first.map((match) => match.chunkId)).toEqual(['y', 'z']);
     expect(second).toEqual(first);
+  });
+
+  it('breaks ties by stable key so random chunk ids and input order do not change the ranking', () => {
+    const keyed = (chunkId: string, stableKey: string, rank: number) => ({ chunkId, rank, score: -1, stableKey });
+    const forward = fuseWithRrf([keyed('9f3c', 'Policy A|1|2', 1)], [{ chunkId: '01ab', rank: 1, distance: 0.4, stableKey: 'Policy A|1|1' }], 10);
+    const renamed = fuseWithRrf([keyed('00aa', 'Policy A|1|2', 1)], [{ chunkId: 'ffee', rank: 1, distance: 0.4, stableKey: 'Policy A|1|1' }], 10);
+    expect(forward.map((match) => match.stableKey)).toEqual(['Policy A|1|1', 'Policy A|1|2']);
+    expect(renamed.map((match) => match.stableKey)).toEqual(['Policy A|1|1', 'Policy A|1|2']);
   });
 
   it('returns nothing when both lists are empty', () => {

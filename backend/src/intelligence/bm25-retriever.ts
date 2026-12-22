@@ -4,6 +4,7 @@ export interface Bm25Match {
   chunkId: string;
   rank: number;
   score: number;
+  stableKey: string;
 }
 
 export function retrieveBm25(query: string, limit: number): Bm25Match[] {
@@ -11,5 +12,6 @@ export function retrieveBm25(query: string, limit: number): Bm25Match[] {
     chunkId: match.chunkId,
     rank: index + 1,
     score: match.score,
+    stableKey: match.stableKey,
   }));
 }

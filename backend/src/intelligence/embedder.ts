@@ -1,9 +1,17 @@
 import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
+import {
+  assertProfileDimensions,
+  getEmbeddingProfile,
+  prepareEmbeddingInputs,
+  type EmbeddingModelProfile,
+  type EmbeddingPooling,
+  type EmbeddingRole,
+} from './embedding-models.js';
 
 type FeatureExtractor = (
   texts: string[],
-  options: { pooling: 'mean'; normalize: boolean },
+  options: { pooling: EmbeddingPooling; normalize: boolean },
 ) => Promise<{ dims: number[]; tolist: () => number[][] }>;
 
 let localExtractorPromise: Promise<FeatureExtractor> | null = null;
@@ -16,7 +24,12 @@ export function getEmbeddingDimensions(): number {
   return env.EMBEDDING_DIMENSIONS;
 }
 
+export function getActiveEmbeddingProfile(): EmbeddingModelProfile {
+  return getEmbeddingProfile(env.EMBEDDING_MODEL);
+}
+
 async function loadLocalExtractor(): Promise<FeatureExtractor> {
+  assertProfileDimensions(getActiveEmbeddingProfile(), env.EMBEDDING_DIMENSIONS);
   const transformers = await import('@huggingface/transformers');
   transformers.env.cacheDir = env.EMBEDDING_CACHE_DIR;
   const startedAt = Date.now();
@@ -33,12 +46,14 @@ function getLocalExtractor(): Promise<FeatureExtractor> {
   return localExtractorPromise;
 }
 
-async function embedWithLocalModel(texts: string[]): Promise<Float32Array[]> {
+async function embedWithLocalModel(texts: string[], role: EmbeddingRole): Promise<Float32Array[]> {
   const extractor = await getLocalExtractor();
+  const profile = getActiveEmbeddingProfile();
+  const inputs = prepareEmbeddingInputs(profile, texts, role);
   const embeddings: Float32Array[] = [];
-  for (let start = 0; start < texts.length; start += env.EMBEDDING_BATCH_SIZE) {
-    const batch = texts.slice(start, start + env.EMBEDDING_BATCH_SIZE);
-    const output = await extractor(batch, { pooling: 'mean', normalize: true });
+  for (let start = 0; start < inputs.length; start += env.EMBEDDING_BATCH_SIZE) {
+    const batch = inputs.slice(start, start + env.EMBEDDING_BATCH_SIZE);
+    const output = await extractor(batch, { pooling: profile.pooling, normalize: profile.normalize });
     for (const row of output.tolist()) {
       embeddings.push(Float32Array.from(row));
     }
@@ -93,14 +108,14 @@ function assertDimensions(embeddings: Float32Array[], expectedCount: number): vo
 }
 
 export const embedder = {
-  async embedTexts(texts: string[]): Promise<Float32Array[]> {
+  async embedTexts(texts: string[], role: EmbeddingRole = 'passage'): Promise<Float32Array[]> {
     if (texts.length === 0) {
       return [];
     }
     const embeddings =
       env.EMBEDDING_PROVIDER === 'hash'
         ? texts.map((text) => createHashEmbedding(text, env.EMBEDDING_DIMENSIONS))
-        : await embedWithLocalModel(texts);
+        : await embedWithLocalModel(texts, role);
     assertDimensions(embeddings, texts.length);
     return embeddings;
   },

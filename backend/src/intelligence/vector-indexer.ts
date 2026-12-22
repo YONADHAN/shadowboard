@@ -1,4 +1,5 @@
 import { getDatabase } from '../database/connection.js';
+import { STABLE_KEY_SQL, compareStable } from './stable-order.js';
 
 export interface ChunkVector {
   chunkId: string;
@@ -6,6 +7,12 @@ export interface ChunkVector {
 }
 
 export interface VectorMatch {
+  chunkId: string;
+  distance: number;
+  stableKey: string;
+}
+
+interface VectorCandidate {
   chunkId: string;
   distance: number;
 }
@@ -93,14 +100,14 @@ export function searchVectorIndex(queryEmbedding: Float32Array, limit: number): 
        WHERE embedding MATCH ? AND k = ?
        ORDER BY distance`,
     )
-    .all(queryEmbedding, limit * CANDIDATE_MULTIPLIER) as VectorMatch[];
+    .all(queryEmbedding, limit * CANDIDATE_MULTIPLIER) as VectorCandidate[];
 
   if (candidates.length === 0) {
     return [];
   }
 
-  const isEligible = getDatabase().prepare(
-    `SELECT 1
+  const eligibleKey = getDatabase().prepare(
+    `SELECT ${STABLE_KEY_SQL} AS stableKey
      FROM policy_chunks c
      JOIN policies p ON p.id = c.policy_id
      JOIN policy_versions v ON v.id = c.policy_version_id
@@ -111,5 +118,11 @@ export function searchVectorIndex(queryEmbedding: Float32Array, limit: number): 
        AND v.ingestion_status = 'READY'`,
   );
 
-  return candidates.filter((candidate) => isEligible.get(candidate.chunkId) !== undefined).slice(0, limit);
+  return candidates
+    .flatMap((candidate) => {
+      const row = eligibleKey.get(candidate.chunkId) as { stableKey: string } | undefined;
+      return row ? [{ chunkId: candidate.chunkId, distance: candidate.distance, stableKey: row.stableKey }] : [];
+    })
+    .sort((left, right) => left.distance - right.distance || compareStable(left, right))
+    .slice(0, limit);
 }

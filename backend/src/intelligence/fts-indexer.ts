@@ -1,5 +1,6 @@
 import { getDatabase } from '../database/connection.js';
 import { extractQueryTerms } from './query-terms.js';
+import { STABLE_KEY_SQL } from './stable-order.js';
 
 export interface FtsChunk {
   chunkId: string;
@@ -13,6 +14,7 @@ export interface FtsChunk {
 export interface FtsMatch {
   chunkId: string;
   score: number;
+  stableKey: string;
 }
 
 const MAX_QUERY_TERMS = 32;
@@ -57,7 +59,7 @@ export function searchFtsIndex(queryText: string, limit: number): FtsMatch[] {
   }
   const rows = getDatabase()
     .prepare(
-      `SELECT f.chunk_id AS chunkId, bm25(policy_chunks_fts) AS score
+      `SELECT f.chunk_id AS chunkId, bm25(policy_chunks_fts) AS score, ${STABLE_KEY_SQL} AS stableKey
        FROM policy_chunks_fts f
        JOIN policy_chunks c ON c.id = f.chunk_id
        JOIN policies p ON p.id = c.policy_id
@@ -67,7 +69,7 @@ export function searchFtsIndex(queryText: string, limit: number): FtsMatch[] {
          AND p.status = 'ACTIVE'
          AND p.deleted_at IS NULL
          AND v.ingestion_status = 'READY'
-       ORDER BY score, f.chunk_id
+       ORDER BY score, stableKey, f.chunk_id
        LIMIT @limit`,
     )
     .all({ ftsQuery, limit }) as FtsMatch[];

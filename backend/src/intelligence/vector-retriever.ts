@@ -5,6 +5,7 @@ export interface VectorMatch {
   chunkId: string;
   rank: number;
   distance: number;
+  stableKey: string;
 }
 
 export type VectorRetrievalFailure = 'EMBEDDING_FAILED' | 'DIMENSION_MISMATCH';
@@ -32,7 +33,7 @@ function assertDimensions(embedding: Float32Array): void {
 export async function embedQuery(query: string): Promise<Float32Array> {
   let embeddings: Float32Array[];
   try {
-    embeddings = await embedder.embedTexts([query]);
+    embeddings = await embedder.embedTexts([query], 'query');
   } catch (error) {
     throw new VectorRetrievalError('EMBEDDING_FAILED', error instanceof Error ? error.message : 'The embedding model failed');
   }
@@ -50,7 +51,7 @@ export async function embedQueries(queries: string[]): Promise<Float32Array[]> {
   }
   let embeddings: Float32Array[];
   try {
-    embeddings = await embedder.embedTexts(queries);
+    embeddings = await embedder.embedTexts(queries, 'query');
   } catch (error) {
     throw new VectorRetrievalError('EMBEDDING_FAILED', error instanceof Error ? error.message : 'The embedding model failed');
   }
@@ -67,5 +68,6 @@ export function retrieveVectors(queryEmbedding: Float32Array, limit: number): Ve
     chunkId: match.chunkId,
     rank: index + 1,
     distance: match.distance,
+    stableKey: match.stableKey,
   }));
 }

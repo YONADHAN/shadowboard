@@ -15,7 +15,7 @@ import { getGateThresholds, planQuery, retrievalService } from '../../src/servic
 import { publishPreparedVersion } from '../../src/services/version-publication.service.js';
 import { CALIBRATION_CASES, type CaseKind, type RetrievalCase } from './retrieval-dataset.js';
 import { HOLDOUT_CASES } from './retrieval-holdout-dataset.js';
-import { SAMPLE_POLICIES } from './sample-policies.js';
+import { SAMPLE_POLICIES, type SamplePolicy } from './sample-policies.js';
 
 const OPEN_GATE: GateThresholds = { strongDistance: 2, supportedDistance: 2, minKeywordCoverage: 0 };
 const POLICY_BY_PREFIX: Record<string, string> = {
@@ -95,7 +95,7 @@ export interface RetrievalEvaluation {
   holdout: SetEvaluation | null;
 }
 
-export async function prepareEvaluationDatabase(): Promise<void> {
+export async function prepareEvaluationDatabase(policies: SamplePolicy[] = SAMPLE_POLICIES): Promise<void> {
   runMigrations(openDatabase(':memory:'));
   ensureVectorIndex(getEmbeddingModelName(), getEmbeddingDimensions());
   const adminId = randomUUID();
@@ -108,7 +108,7 @@ export async function prepareEvaluationDatabase(): Promise<void> {
     isEmailVerified: true,
     now: Date.now(),
   });
-  for (const sample of SAMPLE_POLICIES) {
+  for (const sample of policies) {
     const policy = policyService.createPolicy({ title: sample.title, description: null, category: sample.category }, adminId);
     const version = policyService.createVersion(policy.id, { original_filename: null, storage_path: null, file_hash: null }, adminId);
     const pages = sample.pages.map((lines, index) => ({ pageNumber: index + 1, text: lines.join('\n') }));

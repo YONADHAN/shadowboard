@@ -12,6 +12,7 @@
     "db:migrate": "tsx src/database/init.ts",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
     "eval:retrieval": "tsx tests/evaluation/evaluate-retrieval.ts --cases",
+    "bench:embeddings": "tsx tests/evaluation/run-embedding-benchmark.ts",
     "test:live-groq": "RUN_LIVE_GROQ_TESTS=true vitest run tests/live"
   },
   "dependencies": {

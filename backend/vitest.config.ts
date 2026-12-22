@@ -6,8 +6,6 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     exclude: [
-      'tests/integration/analysis.integration.test.ts',
-      'tests/unit/output-validator.test.ts',
       'tests/unit/retriever.test.ts',
     ],
     environment: 'node',
@@ -24,6 +22,10 @@ export default defineConfig({
       EMAIL_TRANSPORT: 'memory',
       RATE_LIMIT_ENABLED: 'false',
       EMBEDDING_PROVIDER: 'hash',
+      RERANKER_PROVIDER: 'none',
+      GROQ_API_KEY: '',
+      GROQ_MODEL: 'test-model',
+      LLM_MAX_RETRIES: '0',
       INGESTION_WORKER_ENABLED: 'false',
       INGESTION_RETRY_DELAY_SECONDS: '0',
       MAX_UPLOAD_SIZE_MB: '1',

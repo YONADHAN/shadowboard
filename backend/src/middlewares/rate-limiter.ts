@@ -85,3 +85,24 @@ export function createRetrievalRateLimiter(app: FastifyInstance, enabled: boolea
     },
   ];
 }
+
+export function createAnalysisRateLimiter(app: FastifyInstance, enabled: boolean): preHandlerAsyncHookHandler[] {
+  if (!enabled) {
+    return [];
+  }
+  const check = app.createRateLimit({
+    max: RATE_LIMITS.ANALYSIS.max,
+    timeWindow: RATE_LIMITS.ANALYSIS.timeWindow,
+    keyGenerator: (request) => `analysis:${request.authUser?.id ?? request.ip}`,
+  });
+  return [
+    async function enforceAnalysisRateLimit(request: FastifyRequest, reply: FastifyReply) {
+      const result = await check(request);
+      if (result.isAllowed || !result.isExceeded) {
+        return;
+      }
+      reply.header('retry-after', result.ttlInSeconds);
+      throw ApiError.tooManyRequests(`Too many analyses. Try again in ${result.ttlInSeconds} seconds.`);
+    },
+  ];
+}

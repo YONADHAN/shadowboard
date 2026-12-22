@@ -76,6 +76,16 @@ const envSchema = z
     RETRIEVAL_STRONG_DISTANCE: z.coerce.number().min(0).max(2).default(0.55),
     RETRIEVAL_SUPPORTED_DISTANCE: z.coerce.number().min(0).max(2).default(0.65),
     RETRIEVAL_MIN_KEYWORD_COVERAGE: z.coerce.number().min(0).max(1).default(0.5),
+
+    RERANKER_PROVIDER: z.enum(['local', 'none']).default('local'),
+    RERANKER_MODEL: z.string().min(1).default('Xenova/ms-marco-MiniLM-L-6-v2'),
+
+    GROQ_API_KEY: z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? undefined : value), z.string().trim().min(1).optional()),
+    GROQ_MODEL: z.string().trim().min(1).default('llama-3.3-70b-versatile'),
+    LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
+    LLM_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+    LLM_MAX_TOKENS: z.coerce.number().int().min(256).max(8192).default(1500),
+    LLM_TEMPERATURE: z.coerce.number().min(0).max(1).default(0.1),
   })
   .transform((raw) => ({
     ...raw,

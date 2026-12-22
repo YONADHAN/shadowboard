@@ -1,5 +1,8 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom';
 import { ProtectedLayout } from '../components/layout/protected-layout';
+import { AnalysisDetailPage } from '../features/analysis/pages/analysis-detail-page';
+import { AnalysisHistoryPage } from '../features/analysis/pages/analysis-history-page';
+import { AnalysisPage } from '../features/analysis/pages/analysis-page';
 import { LoginPage } from '../features/auth/pages/login-page';
 import { RegisterPage } from '../features/auth/pages/register-page';
 import { VerifyEmailPage } from '../features/auth/pages/verify-email-page';
@@ -27,6 +30,9 @@ const router = createBrowserRouter([
     children: [
       { path: PATHS.root, element: <Navigate to={PATHS.dashboard} replace /> },
       { path: PATHS.dashboard, element: <UserDashboard /> },
+      { path: PATHS.analysis, element: <AnalysisPage /> },
+      { path: PATHS.analysisHistory, element: <AnalysisHistoryPage /> },
+      { path: PATHS.analysisDetail, element: <AnalysisDetailPage /> },
       {
         element: (
           <RoleGuard allowedRoles={['ADMIN']}>

@@ -17,6 +17,12 @@ export function Sidebar() {
       <NavLink to={PATHS.dashboard} className={linkClass}>
         Dashboard
       </NavLink>
+      <NavLink to={PATHS.analysis} end className={linkClass}>
+        New analysis
+      </NavLink>
+      <NavLink to={PATHS.analysisHistory} className={linkClass}>
+        Analysis history
+      </NavLink>
       {user?.role === 'ADMIN' && (
         <>
           <NavLink to={PATHS.admin} end className={linkClass}>

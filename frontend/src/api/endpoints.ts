@@ -23,6 +23,11 @@ export const API_ENDPOINTS = {
   retrieval: {
     search: '/retrieval/search',
   },
+  analysis: {
+    create: '/analysis',
+    list: '/analysis',
+    detail: (analysisId: string) => `/analysis/${encodeURIComponent(analysisId)}`,
+  },
   ingestion: {
     job: (jobId: string) => `/ingestion/${encodeURIComponent(jobId)}`,
     retry: (jobId: string) => `/ingestion/${encodeURIComponent(jobId)}/retry`,

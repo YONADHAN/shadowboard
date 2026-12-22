@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "db:migrate": "tsx src/database/init.ts",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
-    "eval:retrieval": "tsx tests/evaluation/evaluate-retrieval.ts --cases"
+    "eval:retrieval": "tsx tests/evaluation/evaluate-retrieval.ts --cases",
+    "test:live-groq": "RUN_LIVE_GROQ_TESTS=true vitest run tests/live"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",
@@ -23,6 +24,7 @@
     "argon2": "^0.45.3",
     "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.10",
+    "groq-sdk": "^1.6.0",
     "jose": "^6.3.1",
     "nodemailer": "^10.6.10",
     "pino": "^10.4.0",

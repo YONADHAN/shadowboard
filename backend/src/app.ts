@@ -15,6 +15,7 @@ import { registerRequestTracer } from './middlewares/request-tracer.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { ingestionRoutes } from './routes/ingestion.routes.js';
 import { policyRoutes } from './routes/policy.routes.js';
+import { analyzeRoutes } from './routes/analyze.routes.js';
 import { retrievalRoutes } from './routes/retrieval.routes.js';
 import { systemRoutes } from './routes/system.routes.js';
 import { loggerOptions } from './utils/logger.js';
@@ -65,6 +66,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
   await app.register(ingestionRoutes, { prefix: '/api/ingestion' });
   await app.register(retrievalRoutes, {
     prefix: '/api/retrieval',
+    rateLimitEnabled: options.rateLimitEnabled ?? env.RATE_LIMIT_ENABLED,
+  });
+  await app.register(analyzeRoutes, {
+    prefix: '/api/analysis',
     rateLimitEnabled: options.rateLimitEnabled ?? env.RATE_LIMIT_ENABLED,
   });
 

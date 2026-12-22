@@ -79,6 +79,7 @@ const envSchema = z
 
     RERANKER_PROVIDER: z.enum(['local', 'none']).default('local'),
     RERANKER_MODEL: z.string().min(1).default('Xenova/ms-marco-MiniLM-L-6-v2'),
+    QUERY_EXPANSION_MODE: z.enum(['off', 'expanded', 'multi']).default('multi'),
 
     GROQ_API_KEY: z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? undefined : value), z.string().trim().min(1).optional()),
     GROQ_MODEL: z.string().trim().min(1).default('llama-3.3-70b-versatile'),

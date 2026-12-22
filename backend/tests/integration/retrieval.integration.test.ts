@@ -2,8 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { embedder } from '../../src/intelligence/embedder.js';
 import { policyService } from '../../src/services/policy.service.js';
+import { logger } from '../../src/utils/logger.js';
 import { publishTextVersion } from '../helpers/ingestion.js';
-import { createTestApp, createVerifiedAdmin, loginOk, registerAndVerify } from '../helpers/test-app.js';
+import { createTestApp, createVerifiedAdmin, db, loginOk, registerAndVerify } from '../helpers/test-app.js';
 import { EMPLOYEE_CODE_OF_CONDUCT, FINANCIAL_COMPLIANCE_POLICY, INFORMATION_SECURITY_POLICY, type SamplePolicy } from '../evaluation/sample-policies.js';
 
 let app: FastifyInstance;
@@ -186,5 +187,98 @@ describe('POST /api/retrieval/search', () => {
     }
     expect(statuses.slice(0, 30).every((status) => status === 200)).toBe(true);
     expect(statuses[30]).toBe(429);
+  });
+});
+
+describe('multi-query retrieval', () => {
+  const NARRATIVE = 'A colleague shared his password and account details with a vendor so the vendor could log in.';
+
+  it('searches with the original query plus a concept formulation and returns each chunk once', async () => {
+    const { adminId, userToken } = await setup();
+    await publish(adminId, INFORMATION_SECURITY_POLICY);
+    await publish(adminId, FINANCIAL_COMPLIANCE_POLICY);
+
+    const response = await search(userToken, { query: NARRATIVE, limit: 20 });
+
+    expect(response.statusCode).toBe(200);
+    const data = response.json().data;
+    expect(data.query).toBe(NARRATIVE);
+    expect(data.metadata.expansionMode).toBe('multi');
+    expect(data.metadata.queryVariantCount).toBe(2);
+    const chunkIds = data.results.map((item: { chunkId: string }) => item.chunkId);
+    expect(new Set(chunkIds).size).toBe(chunkIds.length);
+    expect(JSON.stringify(data)).not.toContain('individual account suppliers');
+  });
+
+  it('uses only the original query when no compliance concepts are found', async () => {
+    const { adminId, userToken } = await setup();
+    await publish(adminId, INFORMATION_SECURITY_POLICY);
+
+    const response = await search(userToken, { query: PASSWORD_QUERY });
+
+    expect(response.json().data.metadata.queryVariantCount).toBe(1);
+  });
+
+  it('never returns superseded versions through any query formulation', async () => {
+    const { adminId, userToken } = await setup();
+    const security = await publish(adminId, INFORMATION_SECURITY_POLICY);
+    const version = policyService.createVersion(security.policyId, { original_filename: null, storage_path: null, file_hash: null }, adminId);
+    await publishTextVersion(security.policyId, version.id, INFORMATION_SECURITY_POLICY.pages);
+
+    const response = await search(userToken, { query: NARRATIVE, limit: 20 });
+
+    const versions = new Set(response.json().data.results.map((item: { policyVersionId: string }) => item.policyVersionId));
+    expect([...versions].every((id) => id === version.id)).toBe(true);
+  });
+
+  it('returns 503 without internal details when keyword retrieval fails', async () => {
+    const { adminId, userToken } = await setup();
+    await publish(adminId, INFORMATION_SECURITY_POLICY);
+    db().exec('DROP TABLE policy_chunks_fts');
+
+    const response = await search(userToken, { query: NARRATIVE });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error.code).toBe('RETRIEVAL_UNAVAILABLE');
+    expect(response.body).not.toContain('policy_chunks_fts');
+  });
+
+  it('returns 503 without internal details when vector retrieval fails', async () => {
+    const { adminId, userToken } = await setup();
+    await publish(adminId, INFORMATION_SECURITY_POLICY);
+    db().exec('DROP TABLE policy_chunk_vectors');
+
+    const response = await search(userToken, { query: NARRATIVE });
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error.code).toBe('RETRIEVAL_UNAVAILABLE');
+    expect(response.body).not.toContain('policy_chunk_vectors');
+  });
+
+  it('embeds all formulations in a single batch', async () => {
+    const { adminId, userToken } = await setup();
+    await publish(adminId, INFORMATION_SECURITY_POLICY);
+    const embed = vi.spyOn(embedder, 'embedTexts');
+
+    await search(userToken, { query: NARRATIVE });
+
+    expect(embed).toHaveBeenCalledTimes(1);
+    expect(embed.mock.calls[0]?.[0]).toHaveLength(2);
+  });
+
+  it('logs retrieval counts without the query text or generated formulations', async () => {
+    const { adminId, userToken } = await setup();
+    await publish(adminId, INFORMATION_SECURITY_POLICY);
+    const info = vi.spyOn(logger, 'info');
+
+    await search(userToken, { query: NARRATIVE });
+
+    const call = info.mock.calls.find((entry) => entry[1] === 'Policy retrieval completed');
+    expect(call?.[0]).toMatchObject({ expansionMode: 'multi', queryVariantCount: 2, conceptCount: 3 });
+    expect(call?.[0]).toHaveProperty('gateRejectedCount');
+    expect(call?.[0]).toHaveProperty('embeddingDurationMs');
+    const logged = JSON.stringify(info.mock.calls);
+    expect(logged).not.toContain('vendor could log in');
+    expect(logged).not.toContain('individual account');
   });
 });

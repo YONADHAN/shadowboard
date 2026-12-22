@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { APIConnectionTimeoutError, APIError } from 'groq-sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -5,6 +6,7 @@ import { embedder } from '../../src/intelligence/embedder.js';
 import { ANALYSIS_SYSTEM_PROMPT } from '../../src/intelligence/prompt-builder.js';
 import { crossEncoder } from '../../src/intelligence/reranker.js';
 import { env } from '../../src/config/env.js';
+import { analysisRepository } from '../../src/repositories/analysis.repository.js';
 import { policyService } from '../../src/services/policy.service.js';
 import { logger } from '../../src/utils/logger.js';
 import { EMPLOYEE_CODE_OF_CONDUCT, FINANCIAL_COMPLIANCE_POLICY, INFORMATION_SECURITY_POLICY, type SamplePolicy } from '../evaluation/sample-policies.js';
@@ -75,7 +77,7 @@ function analysisCount(): number {
 function mockPasswordViolation() {
   return mockGroq((payload) => {
     const item = findEvidence(payload, 'SEC-2.1');
-    return potentialViolationOutput([violationFor(item, 'SEC-2.1', PASSWORD_QUOTE)]);
+    return potentialViolationOutput([violationFor(item)]);
   });
 }
 
@@ -118,8 +120,9 @@ describe('POST /api/analysis', () => {
       policyVersionId: security.versionId,
       policyTitle: 'Information Security Policy',
       policyVersion: 1,
-      evidence: PASSWORD_QUOTE,
     });
+    expect(data.violations[0].evidence).toContain(PASSWORD_QUOTE);
+    expect(data.evidence.map((item: { text: string }) => item.text)).toContain(data.violations[0].evidence);
     expect(data.violations[0].pageStart).toBeGreaterThanOrEqual(1);
     expect(data.recommendedActions).toEqual([{ action: 'Reset the affected credentials.', reason: 'Shared credentials may already be compromised.' }]);
     expect(data.missingInformation).toEqual(['Whether the colleague used the credentials.']);
@@ -233,14 +236,11 @@ describe('POST /api/analysis', () => {
     expect(analysisCount()).toBe(0);
   });
 
-  it('rejects an analysis whose only citation cannot be verified', async () => {
+  it('rejects an analysis whose only citation references evidence that was not supplied', async () => {
     const { adminId, userToken } = await setup();
     await publishAll(adminId);
     enableLlm();
-    mockGroq((payload) => {
-      const item = findEvidence(payload, 'SEC-2.1');
-      return potentialViolationOutput([violationFor(item, 'SEC-2.1', 'Employees may share passwords with their manager')]);
-    });
+    mockGroq(() => potentialViolationOutput([{ evidenceId: 'E42', explanation: 'Cites evidence the model was never given.' }]));
 
     const response = await analyze(userToken, { query: PASSWORD_REPORT });
 
@@ -256,9 +256,10 @@ describe('POST /api/analysis', () => {
     mockGroq((payload) => {
       const item = findEvidence(payload, 'SEC-2.1');
       return potentialViolationOutput([
-        violationFor(item, 'SEC-2.1', PASSWORD_QUOTE),
-        { ...violationFor(item, 'SEC-9.9', PASSWORD_QUOTE) },
-        { ...violationFor(item, 'SEC-2.1', PASSWORD_QUOTE), evidenceId: 'E42' },
+        violationFor(item),
+        violationFor(item, 'Duplicate citation.'),
+        { evidenceId: 'E42', explanation: 'Unknown evidence.' },
+        { evidenceId: 'E43', explanation: 'Unknown evidence.' },
       ]);
     });
 
@@ -270,6 +271,107 @@ describe('POST /api/analysis', () => {
     expect(data.limitations).toContain('2 cited items could not be verified against the supplied policy text and were removed.');
   });
 
+  it('ignores citation metadata invented by the model and stores the server-resolved values', async () => {
+    const { adminId, userToken } = await setup();
+    const security = await publishAll(adminId);
+    enableLlm();
+    mockGroq((payload) => {
+      const item = findEvidence(payload, 'SEC-2.1');
+      return potentialViolationOutput([
+        {
+          evidenceId: item.evidenceId,
+          explanation: 'Sharing credentials breaches this clause.',
+          policyTitle: 'Invented Policy',
+          policyVersion: 42,
+          clauseIdentifier: 'XYZ-9.9',
+          evidence: 'Employees may share passwords with managers.',
+        },
+      ]);
+    });
+
+    const response = await analyze(userToken, { query: PASSWORD_REPORT });
+
+    expect(response.statusCode).toBe(201);
+    const violation = response.json().data.violations[0];
+    expect(violation).toMatchObject({
+      policyTitle: 'Information Security Policy',
+      policyVersion: 1,
+      policyVersionId: security.versionId,
+      clauseIdentifier: 'SEC-2.1',
+      explanation: 'Sharing credentials breaches this clause.',
+    });
+    expect(violation.evidence).toContain(PASSWORD_QUOTE);
+    expect(JSON.stringify(response.json().data)).not.toContain('Invented Policy');
+    expect(JSON.stringify(response.json().data)).not.toContain('may share passwords with managers');
+  });
+
+  it('keeps analyses saved by the previous prompt version readable', async () => {
+    const { adminId, userId, userToken } = await setup();
+    const security = await publishAll(adminId);
+    const now = Date.now();
+    const analysisId = randomUUID();
+    const evidenceId = randomUUID();
+    analysisRepository.insert({
+      analysis: {
+        id: analysisId,
+        user_id: userId,
+        query: PASSWORD_REPORT,
+        status: 'POTENTIAL_VIOLATION',
+        summary: 'Stored by analysis-v1.',
+        risk_level: 'MEDIUM',
+        decision_source: 'LLM',
+        missing_information: '[]',
+        limitations: '[]',
+        llm_model: 'legacy-model',
+        prompt_version: 'analysis-v1',
+        created_at: now,
+        updated_at: now,
+      },
+      evidence: [
+        {
+          id: evidenceId,
+          analysis_id: analysisId,
+          evidence_key: 'E1',
+          position: 0,
+          chunk_id: null,
+          policy_id: security.policyId,
+          policy_version_id: security.versionId,
+          policy_title: 'Information Security Policy',
+          policy_version_number: 1,
+          section_title: '2. Passwords',
+          clause_identifier: 'SEC-2.1, SEC-2.2',
+          page_start: 1,
+          page_end: 1,
+          evidence_snapshot: 'SEC-2.1 Employees must never share their passwords. SEC-2.2 Passwords must be long.',
+          created_at: now,
+        },
+      ],
+      violations: [
+        {
+          id: randomUUID(),
+          analysis_id: analysisId,
+          evidence_id: evidenceId,
+          position: 0,
+          clause_identifier: 'SEC-2.1',
+          explanation: 'Legacy explanation.',
+          evidence: PASSWORD_QUOTE,
+          created_at: now,
+        },
+      ],
+      recommendations: [],
+    });
+
+    const response = await getAnalysis(userToken, analysisId);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data).toMatchObject({
+      promptVersion: 'analysis-v1',
+      violations: [{ clauseIdentifier: 'SEC-2.1', evidence: PASSWORD_QUOTE, explanation: 'Legacy explanation.', policyVersion: 1 }],
+      evidence: [{ clauseIdentifier: 'SEC-2.1, SEC-2.2' }],
+    });
+    expect((await listAnalyses(userToken)).json().data.items[0]).toMatchObject({ id: analysisId, violationCount: 1 });
+  });
+
   it('returns 409 and saves nothing when a cited policy is deleted during the analysis', async () => {
     const { adminId, userToken } = await setup();
     const security = await publishAll(adminId);
@@ -277,7 +379,7 @@ describe('POST /api/analysis', () => {
     mockGroq((payload) => {
       policyService.deletePolicy(security.policyId, adminId);
       const item = findEvidence(payload, 'SEC-2.1');
-      return potentialViolationOutput([violationFor(item, 'SEC-2.1', PASSWORD_QUOTE)]);
+      return potentialViolationOutput([violationFor(item)]);
     });
 
     const response = await analyze(userToken, { query: PASSWORD_REPORT });
@@ -295,7 +397,7 @@ describe('POST /api/analysis', () => {
     mockGroq(async (payload) => {
       await publishTextVersion(security.policyId, version.id, INFORMATION_SECURITY_POLICY.pages);
       const item = findEvidence(payload, 'SEC-2.1');
-      return potentialViolationOutput([violationFor(item, 'SEC-2.1', PASSWORD_QUOTE)]);
+      return potentialViolationOutput([violationFor(item)]);
     });
 
     const response = await analyze(userToken, { query: PASSWORD_REPORT });
@@ -321,7 +423,8 @@ describe('POST /api/analysis', () => {
 
     expect(response.statusCode).toBe(200);
     const data = response.json().data;
-    expect(data.violations[0]).toMatchObject({ policyVersionId: security.versionId, policyVersion: 1, evidence: PASSWORD_QUOTE });
+    expect(data.violations[0]).toMatchObject({ policyVersionId: security.versionId, policyVersion: 1 });
+    expect(data.violations[0].evidence).toContain('must never share');
     expect(data.evidence.some((item: { text: string; policyVersion: number }) => item.policyVersion === 1 && item.text.includes('must never share'))).toBe(true);
   });
 

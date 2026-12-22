@@ -76,3 +76,51 @@ export function evaluateRelevance(queryTerms: string[], candidates: GateCandidat
     bestKeywordCoverage,
   };
 }
+
+export interface VariantGateInput {
+  queryTerms: string[];
+  candidates: GateCandidate[];
+}
+
+export interface MultiVariantGateResult extends GateResult {
+  supportingVariantIndexes: number[];
+  rejectedCount: number;
+}
+
+const REASON_STRENGTH: Record<GateReason, number> = {
+  NO_RESULTS: 0,
+  WEAK_EVIDENCE: 1,
+  SEMANTIC_AND_KEYWORD_MATCH: 2,
+  STRONG_SEMANTIC_MATCH: 3,
+};
+
+export function evaluateRelevanceAcrossVariants(variants: VariantGateInput[], thresholds: GateThresholds): MultiVariantGateResult {
+  const results = variants.map((variant) => evaluateRelevance(variant.queryTerms, variant.candidates, thresholds));
+  const primary = results[0] ?? evaluateRelevance([], [], thresholds);
+  const supported = new Set<string>();
+  const supportingVariantIndexes: number[] = [];
+  let reason: GateReason = primary.reason;
+  results.forEach((result, index) => {
+    if (result.supportedChunkIds.length > 0) {
+      supportingVariantIndexes.push(index);
+    }
+    for (const chunkId of result.supportedChunkIds) {
+      supported.add(chunkId);
+    }
+    if (REASON_STRENGTH[result.reason] > REASON_STRENGTH[reason]) {
+      reason = result.reason;
+    }
+  });
+  const distances = results.map((result) => result.bestVectorDistance).filter((distance): distance is number => distance !== null);
+  const candidateCount = new Set(variants.flatMap((variant) => variant.candidates.map((candidate) => candidate.chunkId))).size;
+  return {
+    decision: supported.size > 0 ? 'EVIDENCE_FOUND' : 'INSUFFICIENT_EVIDENCE',
+    reason,
+    supportedChunkIds: [...supported],
+    assessments: primary.assessments,
+    bestVectorDistance: distances.length > 0 ? Math.min(...distances) : null,
+    bestKeywordCoverage: results.reduce((best, result) => Math.max(best, result.bestKeywordCoverage), 0),
+    supportingVariantIndexes,
+    rejectedCount: candidateCount - supported.size,
+  };
+}

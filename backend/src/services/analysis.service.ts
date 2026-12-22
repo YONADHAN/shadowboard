@@ -18,7 +18,7 @@ import { chunkRepository } from '../repositories/chunk.repository.js';
 import type { ListAnalysesQuery } from '../schemas/analysis.schema.js';
 import { ApiError } from '../utils/api-error.js';
 import { logger } from '../utils/logger.js';
-import { evidenceService, type EvidenceBundle, type SelectedEvidence } from './evidence.service.js';
+import { evidenceService, type EvidenceBundle, type EvidenceItem } from './evidence.service.js';
 import { buildPagination, type PaginationMeta } from './policy.service.js';
 
 export interface AnalysisViolationDto {
@@ -135,8 +135,8 @@ function evidenceChangedError(): ApiError {
   );
 }
 
-function evidenceRows(analysisId: string, selected: SelectedEvidence[], now: number): AnalysisEvidenceRow[] {
-  return selected.map((item, position) => ({
+function evidenceRows(analysisId: string, items: EvidenceItem[], now: number): AnalysisEvidenceRow[] {
+  return items.map((item, position) => ({
     id: randomUUID(),
     analysis_id: analysisId,
     evidence_key: item.evidenceId,
@@ -188,9 +188,10 @@ function recommendationRows(analysisId: string, output: AnalysisOutput, now: num
   }));
 }
 
-function assertEvidenceStillEligible(selected: SelectedEvidence[]): void {
-  const eligible = new Map(chunkRepository.findEligibleEvidence(selected.map((item) => item.chunkId)).map((row) => [row.chunk_id, row]));
-  for (const item of selected) {
+function assertEvidenceStillEligible(items: EvidenceItem[]): void {
+  const chunkIds = [...new Set(items.map((item) => item.chunkId))];
+  const eligible = new Map(chunkRepository.findEligibleEvidence(chunkIds).map((row) => [row.chunk_id, row]));
+  for (const item of items) {
     const row = eligible.get(item.chunkId);
     if (!row || row.policy_version_id !== item.policyVersionId) {
       throw evidenceChangedError();
@@ -212,7 +213,7 @@ function buildLimitations(output: AnalysisOutput, rejected: CitationRejection[],
 }
 
 async function requestCompletion(bundle: EvidenceBundle, requestId: string | undefined): Promise<LlmCompletion> {
-  const prompt = buildAnalysisPrompt(bundle.query, bundle.selected);
+  const prompt = buildAnalysisPrompt(bundle.query, bundle.evidence);
   try {
     return await llmClient.completeJson({ system: prompt.system, user: prompt.user, requestId });
   } catch (error) {
@@ -319,10 +320,12 @@ export const analysisService = {
       rerankStatus: bundle.rerank.status,
       rerankDurationMs: bundle.rerank.durationMs,
       selectedEvidenceCount: bundle.selected.length,
+      promptEvidenceCount: bundle.evidence.length,
+      queryVariantCount: bundle.retrieval.queryVariantCount,
       selectedEvidenceTokens: bundle.totalTokens,
     };
 
-    if (bundle.status !== 'EVIDENCE_FOUND' || bundle.selected.length === 0) {
+    if (bundle.status !== 'EVIDENCE_FOUND' || bundle.evidence.length === 0) {
       const saved = saveInsufficient(context, query);
       logger.info(
         { ...baseLog, analysisId: saved.id, outcome: 'INSUFFICIENT_EVIDENCE', durationMs: Math.round(performance.now() - startedAt) },
@@ -354,12 +357,13 @@ export const analysisService = {
       throw invalidOutputError();
     }
     const output = parsed.output;
-    const citations = verifyCitations(output.violations, bundle.selected);
+    const citations = verifyCitations(output.violations, bundle.evidence);
     const citationLog = {
       ...llmLog,
       citedCount: output.violations.length,
       verifiedCitationCount: citations.verified.length,
       rejectedCitations: citations.rejected.map((item) => ({ evidenceId: item.evidenceId, reason: item.reason })),
+      duplicateCitationCount: citations.duplicateCount,
     };
     if (output.status === 'POTENTIAL_VIOLATION' && citations.verified.length === 0) {
       logger.warn({ ...citationLog, outcome: 'CITATION_VALIDATION_FAILED' }, 'Analysis citations could not be verified');
@@ -383,10 +387,10 @@ export const analysisService = {
       created_at: now,
       updated_at: now,
     };
-    const evidence = evidenceRows(analysisId, bundle.selected, now);
+    const evidence = evidenceRows(analysisId, bundle.evidence, now);
     try {
       runInTransaction(() => {
-        assertEvidenceStillEligible(bundle.selected);
+        assertEvidenceStillEligible(bundle.evidence);
         analysisRepository.insert({
           analysis,
           evidence,

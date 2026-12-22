@@ -9,11 +9,7 @@ function validOutput(overrides: Record<string, unknown> = {}) {
     violations: [
       {
         evidenceId: 'E1',
-        clauseIdentifier: 'SEC-2.1',
-        policyTitle: 'Information Security Policy',
-        policyVersion: 1,
         explanation: 'Sharing a password is prohibited.',
-        evidence: 'Employees must never share their passwords',
       },
     ],
     recommendedActions: [{ action: 'Reset the password.', reason: 'It may be compromised.' }],
@@ -32,17 +28,27 @@ describe('parseAnalysisOutput', () => {
     const result = parse(validOutput());
     expect(result.valid).toBe(true);
     if (result.valid) {
-      expect(result.output.violations[0]?.policyVersion).toBe(1);
+      expect(result.output.violations).toEqual([{ evidenceId: 'E1', explanation: 'Sharing a password is prohibited.' }]);
     }
   });
 
-  it('accepts a response wrapped in a markdown code fence and coerces a numeric version string', () => {
-    const output = validOutput();
-    const violation = { ...output.violations[0], policyVersion: '2' };
-    const result = parse(`\`\`\`json\n${JSON.stringify({ ...output, violations: [violation] })}\n\`\`\``);
+  it('accepts a fenced response, normalises the evidence id and discards model-supplied citation metadata', () => {
+    const output = validOutput({
+      violations: [
+        {
+          evidenceId: 'e1',
+          explanation: 'Sharing a password is prohibited.',
+          policyTitle: 'Invented Policy',
+          policyVersion: 99,
+          clauseIdentifier: 'XYZ-9',
+          evidence: 'Invented quotation',
+        },
+      ],
+    });
+    const result = parse(`\`\`\`json\n${JSON.stringify(output)}\n\`\`\``);
     expect(result.valid).toBe(true);
     if (result.valid) {
-      expect(result.output.violations[0]?.policyVersion).toBe(2);
+      expect(result.output.violations[0]).toEqual({ evidenceId: 'E1', explanation: 'Sharing a password is prohibited.' });
     }
   });
 
@@ -63,8 +69,8 @@ describe('parseAnalysisOutput', () => {
     ['an empty summary', { summary: '   ' }],
     ['an over-long summary', { summary: 'x'.repeat(2001) }],
     ['a malformed evidence id', { violations: [{ ...validOutput().violations[0], evidenceId: 'chunk-123' }] }],
-    ['a non-integer version', { violations: [{ ...validOutput().violations[0], policyVersion: 1.5 }] }],
-    ['an over-long quote', { violations: [{ ...validOutput().violations[0], evidence: 'q'.repeat(801) }] }],
+    ['a missing explanation', { violations: [{ evidenceId: 'E1' }] }],
+    ['an over-long explanation', { violations: [{ evidenceId: 'E1', explanation: 'q'.repeat(1501) }] }],
     ['too many violations', { violations: Array.from({ length: 11 }, () => validOutput().violations[0]) }],
     ['too many limitations', { limitations: Array.from({ length: 11 }, (_, index) => `limit ${index}`) }],
     ['a non-array recommendation list', { recommendedActions: 'call HR' }],

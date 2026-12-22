@@ -5,9 +5,6 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
-    exclude: [
-      'tests/unit/retriever.test.ts',
-    ],
     environment: 'node',
     testTimeout: 20000,
     hookTimeout: 20000,

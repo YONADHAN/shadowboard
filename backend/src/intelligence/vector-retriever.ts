@@ -44,6 +44,23 @@ export async function embedQuery(query: string): Promise<Float32Array> {
   return embedding;
 }
 
+export async function embedQueries(queries: string[]): Promise<Float32Array[]> {
+  if (queries.length === 0) {
+    return [];
+  }
+  let embeddings: Float32Array[];
+  try {
+    embeddings = await embedder.embedTexts(queries);
+  } catch (error) {
+    throw new VectorRetrievalError('EMBEDDING_FAILED', error instanceof Error ? error.message : 'The embedding model failed');
+  }
+  if (embeddings.length !== queries.length) {
+    throw new VectorRetrievalError('EMBEDDING_FAILED', 'The embedding model returned an unexpected number of embeddings');
+  }
+  embeddings.forEach(assertDimensions);
+  return embeddings;
+}
+
 export function retrieveVectors(queryEmbedding: Float32Array, limit: number): VectorMatch[] {
   assertDimensions(queryEmbedding);
   return searchVectorIndex(queryEmbedding, limit).map((match, index) => ({

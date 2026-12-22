@@ -33,6 +33,8 @@ describe('buildAnalysisPrompt', () => {
     expect(ANALYSIS_SYSTEM_PROMPT).toMatch(/allegations, not verified facts/i);
     expect(ANALYSIS_SYSTEM_PROMPT).toMatch(/not a lawyer/i);
     expect(ANALYSIS_SYSTEM_PROMPT).toMatch(/missing/i);
+    expect(ANALYSIS_SYSTEM_PROMPT).toContain('"violations": [{ "evidenceId": string, "explanation": string }]');
+    expect(ANALYSIS_SYSTEM_PROMPT).toMatch(/Cite evidence only by its evidenceId/);
     for (const status of ['ANALYSIS_COMPLETED', 'POTENTIAL_VIOLATION', 'INSUFFICIENT_INFORMATION', 'NO_POLICY_VIOLATION_IDENTIFIED']) {
       expect(ANALYSIS_SYSTEM_PROMPT).toContain(status);
     }

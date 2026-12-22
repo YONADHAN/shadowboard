@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateRelevance, type GateCandidate } from '../../src/intelligence/relevance-gate.js';
+import { evaluateRelevance, evaluateRelevanceAcrossVariants, type GateCandidate } from '../../src/intelligence/relevance-gate.js';
 
 const thresholds = { strongDistance: 0.55, supportedDistance: 0.65, minKeywordCoverage: 0.5 };
 
@@ -89,5 +89,60 @@ describe('evaluateRelevance', () => {
     expect(result.supportedChunkIds).toEqual(['strong', 'moderate']);
     expect(result.bestVectorDistance).toBe(0.2);
     expect(result.bestKeywordCoverage).toBe(1);
+  });
+});
+
+describe('evaluateRelevanceAcrossVariants', () => {
+  const thresholds = { strongDistance: 0.55, supportedDistance: 0.65, minKeywordCoverage: 0.5 };
+  const candidate = (chunkId: string, vectorDistance: number | null, bm25Rank: number | null, content = 'employees must never share passwords') => ({
+    chunkId,
+    content,
+    sectionTitle: null,
+    bm25Rank,
+    vectorDistance,
+  });
+
+  it('supports a chunk when any single formulation passes the unchanged thresholds', () => {
+    const result = evaluateRelevanceAcrossVariants(
+      [
+        { queryTerms: ['colleague', 'borrowed', 'login'], candidates: [candidate('a', 0.7, 1), candidate('b', 0.8, null)] },
+        { queryTerms: ['password', 'share'], candidates: [candidate('a', 0.5, 1), candidate('b', 0.9, null)] },
+      ],
+      thresholds,
+    );
+    expect(result.decision).toBe('EVIDENCE_FOUND');
+    expect(result.reason).toBe('STRONG_SEMANTIC_MATCH');
+    expect(result.supportedChunkIds).toEqual(['a']);
+    expect(result.supportingVariantIndexes).toEqual([1]);
+    expect(result.rejectedCount).toBe(1);
+  });
+
+  it('abstains when no formulation passes', () => {
+    const result = evaluateRelevanceAcrossVariants(
+      [
+        { queryTerms: ['cafeteria', 'menu'], candidates: [candidate('a', 0.86, null)] },
+        { queryTerms: ['menu'], candidates: [candidate('a', 0.8, 2, 'unrelated text')] },
+      ],
+      thresholds,
+    );
+    expect(result.decision).toBe('INSUFFICIENT_EVIDENCE');
+    expect(result.supportedChunkIds).toEqual([]);
+    expect(result.bestVectorDistance).toBe(0.8);
+  });
+
+  it('applies the configured thresholds exactly at their boundaries', () => {
+    const at = (distance: number, bm25Rank: number | null, content: string) =>
+      evaluateRelevanceAcrossVariants([{ queryTerms: ['share', 'passwords'], candidates: [candidate('a', distance, bm25Rank, content)] }], thresholds).decision;
+    expect(at(0.55, null, 'unrelated')).toBe('EVIDENCE_FOUND');
+    expect(at(0.5501, null, 'unrelated')).toBe('INSUFFICIENT_EVIDENCE');
+    expect(at(0.65, 1, 'share only')).toBe('EVIDENCE_FOUND');
+    expect(at(0.6501, 1, 'share passwords')).toBe('INSUFFICIENT_EVIDENCE');
+    expect(at(0.6, 1, 'nothing relevant')).toBe('INSUFFICIENT_EVIDENCE');
+    expect(at(0.6, null, 'share passwords')).toBe('INSUFFICIENT_EVIDENCE');
+  });
+
+  it('returns no results when there are no variants or candidates', () => {
+    expect(evaluateRelevanceAcrossVariants([], thresholds).reason).toBe('NO_RESULTS');
+    expect(evaluateRelevanceAcrossVariants([{ queryTerms: ['x'], candidates: [] }], thresholds).decision).toBe('INSUFFICIENT_EVIDENCE');
   });
 });

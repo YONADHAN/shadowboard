@@ -3,15 +3,9 @@ import { ANALYSIS, ANALYSIS_STATUSES, RISK_LEVELS } from '../config/constants.js
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
-const versionNumber = z.union([z.number().int().positive(), z.string().trim().regex(/^\d{1,6}$/).transform(Number)]);
-
 const violationSchema = z.object({
-  evidenceId: z.string().trim().regex(/^E\d{1,3}$/),
-  clauseIdentifier: z.string().trim().max(100).nullable(),
-  policyTitle: text(300),
-  policyVersion: versionNumber,
+  evidenceId: z.string().trim().toUpperCase().regex(/^E\d{1,3}$/),
   explanation: text(ANALYSIS.TEXT_MAX_LENGTH),
-  evidence: text(ANALYSIS.QUOTE_MAX_LENGTH),
 });
 
 const recommendationSchema = z.object({

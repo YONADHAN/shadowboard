@@ -76,15 +76,8 @@ export function findEvidence(payload: PromptPayload, clause: string): PromptEvid
   return item;
 }
 
-export function violationFor(item: PromptEvidenceItem, clause: string, quote: string) {
-  return {
-    evidenceId: item.evidenceId,
-    clauseIdentifier: clause,
-    policyTitle: item.policyTitle,
-    policyVersion: item.policyVersion,
-    explanation: 'The report describes sharing a password, which this clause prohibits.',
-    evidence: quote,
-  };
+export function violationFor(item: PromptEvidenceItem, explanation = 'The report describes conduct that this clause prohibits.') {
+  return { evidenceId: item.evidenceId, explanation };
 }
 
 export function potentialViolationOutput(violations: unknown[]) {

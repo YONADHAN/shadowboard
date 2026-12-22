@@ -13,7 +13,7 @@ export interface CitableEvidence {
   content: string;
 }
 
-export type CitationRejectionReason = 'UNKNOWN_EVIDENCE' | 'CLAUSE_MISMATCH' | 'TITLE_MISMATCH' | 'VERSION_MISMATCH' | 'QUOTE_NOT_FOUND';
+export type CitationRejectionReason = 'UNKNOWN_EVIDENCE';
 
 export interface VerifiedViolation {
   evidenceId: string;
@@ -38,86 +38,26 @@ export interface CitationRejection {
 export interface CitationVerification {
   verified: VerifiedViolation[];
   rejected: CitationRejection[];
-}
-
-function normalizeText(value: string): string {
-  return value
-    .normalize('NFKC')
-    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
-    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
-    .replace(/[\u2010-\u2015]/g, '-')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-}
-
-function normalizeQuote(value: string): string {
-  return normalizeText(value)
-    .replace(/^["']+|["']+$/g, '')
-    .replace(/^(\.\.\.|\u2026)\s*/, '')
-    .replace(/\s*(\.\.\.|\u2026)$/, '')
-    .trim();
-}
-
-function clauseParts(value: string | null): string[] {
-  return (value ?? '')
-    .split(',')
-    .map((part) => normalizeText(part))
-    .filter(Boolean);
-}
-
-function resolveClause(cited: string | null, evidence: CitableEvidence): { matches: boolean; clause: string | null } {
-  const available = clauseParts(evidence.clauseIdentifier);
-  const requested = clauseParts(cited);
-  if (available.length === 0) {
-    return { matches: requested.length === 0, clause: null };
-  }
-  if (requested.length === 0 || !requested.every((part) => available.includes(part))) {
-    return { matches: false, clause: null };
-  }
-  const original = (evidence.clauseIdentifier ?? '').split(',').map((part) => part.trim()).filter(Boolean);
-  const selected = original.filter((part) => requested.includes(normalizeText(part)));
-  return { matches: true, clause: selected.join(', ') };
-}
-
-function checkCitation(violation: AnalysisViolationOutput, evidence: CitableEvidence | undefined): CitationRejectionReason | { clause: string | null } {
-  if (!evidence) {
-    return 'UNKNOWN_EVIDENCE';
-  }
-  const clause = resolveClause(violation.clauseIdentifier, evidence);
-  if (!clause.matches) {
-    return 'CLAUSE_MISMATCH';
-  }
-  if (normalizeText(violation.policyTitle) !== normalizeText(evidence.policyTitle)) {
-    return 'TITLE_MISMATCH';
-  }
-  if (violation.policyVersion !== evidence.policyVersionNumber) {
-    return 'VERSION_MISMATCH';
-  }
-  const quote = normalizeQuote(violation.evidence);
-  if (quote.length < 8 || !normalizeText(evidence.content).includes(quote)) {
-    return 'QUOTE_NOT_FOUND';
-  }
-  return { clause: clause.clause };
+  duplicateCount: number;
 }
 
 export function verifyCitations(violations: AnalysisViolationOutput[], evidence: CitableEvidence[]): CitationVerification {
   const byId = new Map(evidence.map((item) => [item.evidenceId, item]));
   const verified: VerifiedViolation[] = [];
   const rejected: CitationRejection[] = [];
-  const seen = new Set<string>();
+  const cited = new Set<string>();
+  let duplicateCount = 0;
   violations.forEach((violation, index) => {
     const source = byId.get(violation.evidenceId);
-    const outcome = checkCitation(violation, source);
-    if (typeof outcome === 'string' || !source) {
-      rejected.push({ index, evidenceId: violation.evidenceId, reason: typeof outcome === 'string' ? outcome : 'UNKNOWN_EVIDENCE' });
+    if (!source) {
+      rejected.push({ index, evidenceId: violation.evidenceId, reason: 'UNKNOWN_EVIDENCE' });
       return;
     }
-    const key = `${source.evidenceId}|${outcome.clause ?? ''}|${normalizeQuote(violation.evidence)}`;
-    if (seen.has(key)) {
+    if (cited.has(source.evidenceId)) {
+      duplicateCount += 1;
       return;
     }
-    seen.add(key);
+    cited.add(source.evidenceId);
     verified.push({
       evidenceId: source.evidenceId,
       chunkId: source.chunkId,
@@ -125,12 +65,12 @@ export function verifyCitations(violations: AnalysisViolationOutput[], evidence:
       policyVersionId: source.policyVersionId,
       policyTitle: source.policyTitle,
       policyVersionNumber: source.policyVersionNumber,
-      clauseIdentifier: outcome.clause,
+      clauseIdentifier: source.clauseIdentifier,
       pageStart: source.pageStart,
       pageEnd: source.pageEnd,
       explanation: violation.explanation,
-      evidence: violation.evidence.trim(),
+      evidence: source.content,
     });
   });
-  return { verified, rejected };
+  return { verified, rejected, duplicateCount };
 }

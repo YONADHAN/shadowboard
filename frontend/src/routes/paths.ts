@@ -9,6 +9,7 @@ export const PATHS = {
   admin: '/admin',
   adminPolicies: '/admin/policies',
   adminPolicyDetails: '/admin/policies/:policyId',
+  adminPolicyVersion: '/admin/policies/:policyId/versions/:versionId',
 } as const;
 
 export function homePathForRole(role: UserRole): string {
@@ -17,4 +18,8 @@ export function homePathForRole(role: UserRole): string {
 
 export function policyDetailsPath(policyId: string): string {
   return `${PATHS.adminPolicies}/${encodeURIComponent(policyId)}`;
+}
+
+export function policyVersionPath(policyId: string, versionId: string): string {
+  return `${policyDetailsPath(policyId)}/versions/${encodeURIComponent(versionId)}`;
 }

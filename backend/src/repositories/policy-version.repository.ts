@@ -33,6 +33,33 @@ export const policyVersionRepository = {
     return getDatabase().prepare('SELECT * FROM policy_versions WHERE id = ?').get(id) as PolicyVersionRow | undefined;
   },
 
+  findByIdForPolicy(policyId: string, versionId: string): PolicyVersionRow | undefined {
+    return getDatabase()
+      .prepare('SELECT * FROM policy_versions WHERE id = ? AND policy_id = ?')
+      .get(versionId, policyId) as PolicyVersionRow | undefined;
+  },
+
+  findActiveByFileHash(policyId: string, fileHash: string): PolicyVersionRow | undefined {
+    return getDatabase()
+      .prepare(
+        `SELECT * FROM policy_versions
+         WHERE policy_id = ? AND file_hash = ? AND ingestion_status <> 'FAILED'
+         ORDER BY version_number DESC
+         LIMIT 1`,
+      )
+      .get(policyId, fileHash) as PolicyVersionRow | undefined;
+  },
+
+  failUnfinishedForPolicy(policyId: string): number {
+    return getDatabase()
+      .prepare(
+        `UPDATE policy_versions
+         SET ingestion_status = 'FAILED'
+         WHERE policy_id = ? AND ingestion_status IN ('PENDING', 'PROCESSING')`,
+      )
+      .run(policyId).changes;
+  },
+
   listByPolicy(policyId: string): PolicyVersionRow[] {
     return getDatabase()
       .prepare('SELECT * FROM policy_versions WHERE policy_id = ? ORDER BY version_number DESC')

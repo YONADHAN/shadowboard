@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -5,9 +7,6 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     exclude: [
       'tests/integration/analysis.integration.test.ts',
-      'tests/integration/ingestion.integration.test.ts',
-      'tests/unit/chunker.test.ts',
-      'tests/unit/embedder.test.ts',
       'tests/unit/output-validator.test.ts',
       'tests/unit/relevance-gate.test.ts',
       'tests/unit/retriever.test.ts',
@@ -25,6 +24,11 @@ export default defineConfig({
       TOKEN_HASH_SECRET: 'test-hash-secret-test-hash-secret-0123456789abcd',
       EMAIL_TRANSPORT: 'memory',
       RATE_LIMIT_ENABLED: 'false',
+      EMBEDDING_PROVIDER: 'hash',
+      INGESTION_WORKER_ENABLED: 'false',
+      INGESTION_RETRY_DELAY_SECONDS: '0',
+      MAX_UPLOAD_SIZE_MB: '1',
+      STORAGE_DIR: join(tmpdir(), 'shadowboard-test-storage'),
       LOG_LEVEL: 'silent',
     },
   },

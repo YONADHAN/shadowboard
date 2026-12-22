@@ -1,10 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { ERROR_CODES, type IngestionStatus, type PolicyStatus } from '../config/constants.js';
 import { runInTransaction } from '../database/connection.js';
+import { removePolicyFromFtsIndex } from '../intelligence/fts-indexer.js';
+import { removePolicyVectors } from '../intelligence/vector-indexer.js';
+import { ingestionJobRepository } from '../repositories/ingestion-job.repository.js';
 import type { PolicyVersionRow } from '../database/schema.js';
 import { policyVersionRepository } from '../repositories/policy-version.repository.js';
 import { policyRepository, type PolicyWithRelationsRow } from '../repositories/policy.repository.js';
-import type { CreatePolicyInput, CreatePolicyVersionInput, ListPoliciesQuery } from '../schemas/policy.schema.js';
+import type {
+  CreatePolicyInput,
+  CreatePolicyVersionInput,
+  ListPoliciesQuery,
+  UpdatePolicyInput,
+} from '../schemas/policy.schema.js';
 import { ApiError } from '../utils/api-error.js';
 import { logger } from '../utils/logger.js';
 
@@ -47,6 +55,11 @@ export interface PolicyListResult {
 
 function iso(timestamp: number): string {
   return new Date(timestamp).toISOString();
+}
+
+export function buildPagination(page: number, limit: number, total: number): PaginationMeta {
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  return { page, limit, total, totalPages, hasNextPage: page < totalPages, hasPreviousPage: page > 1 };
 }
 
 export function toPolicyVersionDto(row: PolicyVersionRow): PolicyVersionDto {
@@ -92,7 +105,13 @@ export function toPolicyDto(row: PolicyWithRelationsRow): PolicyDto {
   };
 }
 
-function policyNotFound(): ApiError {
+export interface DeletedPolicyResult {
+  id: string;
+  deletedAt: string;
+  removedIndexEntries: number;
+}
+
+export function policyNotFound(): ApiError {
   return new ApiError(404, ERROR_CODES.POLICY_NOT_FOUND, 'Policy not found');
 }
 
@@ -130,19 +149,8 @@ export const policyService = {
   listPolicies(query: ListPoliciesQuery): PolicyListResult {
     const filters = { search: query.search, category: query.category, status: query.status };
     const total = policyRepository.count(filters);
-    const totalPages = Math.max(1, Math.ceil(total / query.limit));
     const items = policyRepository.list(filters, query.limit, (query.page - 1) * query.limit).map(toPolicyDto);
-    return {
-      items,
-      pagination: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        totalPages,
-        hasNextPage: query.page < totalPages,
-        hasPreviousPage: query.page > 1,
-      },
-    };
+    return { items, pagination: buildPagination(query.page, query.limit, total) };
   },
 
   getPolicy(policyId: string): PolicyDto {
@@ -151,6 +159,39 @@ export const policyService = {
       throw policyNotFound();
     }
     return toPolicyDto(row);
+  },
+
+  updatePolicy(policyId: string, input: UpdatePolicyInput, actorId: string): PolicyDto {
+    const updated = runInTransaction(() => {
+      if (!policyRepository.update(policyId, input, Date.now())) {
+        return undefined;
+      }
+      return policyRepository.findWithRelationsById(policyId);
+    });
+    if (!updated) {
+      throw policyNotFound();
+    }
+    logger.info({ policyId, actorId, fields: Object.keys(input) }, 'Policy updated');
+    return toPolicyDto(updated);
+  },
+
+  deletePolicy(policyId: string, actorId: string): DeletedPolicyResult {
+    const now = Date.now();
+    const removedIndexEntries = runInTransaction(() => {
+      if (!policyRepository.softDelete(policyId, now)) {
+        return undefined;
+      }
+      const removedFtsRows = removePolicyFromFtsIndex(policyId);
+      const removedVectors = removePolicyVectors(policyId);
+      ingestionJobRepository.failUnfinishedForPolicy(policyId, 'The policy was deleted before ingestion finished', now);
+      policyVersionRepository.failUnfinishedForPolicy(policyId);
+      return removedFtsRows + removedVectors;
+    });
+    if (removedIndexEntries === undefined) {
+      throw policyNotFound();
+    }
+    logger.info({ policyId, actorId, removedIndexEntries }, 'Policy deleted');
+    return { id: policyId, deletedAt: new Date(now).toISOString(), removedIndexEntries };
   },
 
   createVersion(policyId: string, input: CreatePolicyVersionInput, actorId: string): PolicyVersionDto {
@@ -195,24 +236,5 @@ export const policyService = {
       throw policyNotFound();
     }
     return versions.map(toPolicyVersionDto);
-  },
-
-  completeVersionIngestion(versionId: string): PolicyDto {
-    const policyId = runInTransaction(() => {
-      const version = policyVersionRepository.findById(versionId);
-      if (!version) {
-        throw new ApiError(404, ERROR_CODES.POLICY_VERSION_NOT_FOUND, 'Policy version not found');
-      }
-      if (version.ingestion_status !== 'READY') {
-        policyVersionRepository.updateIngestionStatus(version.id, 'READY');
-      }
-      const latestReady = policyVersionRepository.findLatestReady(version.policy_id);
-      const policy = policyRepository.findById(version.policy_id);
-      if (latestReady && policy && policy.current_version_id !== latestReady.id) {
-        policyRepository.setCurrentVersion(version.policy_id, latestReady.id, Date.now());
-      }
-      return version.policy_id;
-    });
-    return this.getPolicy(policyId);
   },
 };

@@ -48,8 +48,14 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (match) => `\\${match}`);
 }
 
+export interface UpdatePolicyFields {
+  title?: string;
+  description?: string | null;
+  category?: string;
+}
+
 function buildWhere(filters: PolicyListFilters): { clause: string; params: Record<string, string> } {
-  const conditions: string[] = [];
+  const conditions: string[] = ['p.deleted_at IS NULL'];
   const params: Record<string, string> = {};
   if (filters.search) {
     conditions.push("p.title LIKE @search ESCAPE '\\'");
@@ -63,7 +69,7 @@ function buildWhere(filters: PolicyListFilters): { clause: string; params: Recor
     conditions.push('p.status = @status');
     params.status = filters.status;
   }
-  return { clause: conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '', params };
+  return { clause: `WHERE ${conditions.join(' AND ')}`, params };
 }
 
 export const policyRepository = {
@@ -81,11 +87,42 @@ export const policyRepository = {
   },
 
   exists(id: string): boolean {
-    return getDatabase().prepare('SELECT 1 FROM policies WHERE id = ?').get(id) !== undefined;
+    return getDatabase().prepare('SELECT 1 FROM policies WHERE id = ? AND deleted_at IS NULL').get(id) !== undefined;
   },
 
   findWithRelationsById(id: string): PolicyWithRelationsRow | undefined {
-    return getDatabase().prepare(`${SELECT_WITH_RELATIONS} WHERE p.id = ?`).get(id) as PolicyWithRelationsRow | undefined;
+    return getDatabase().prepare(`${SELECT_WITH_RELATIONS} WHERE p.id = ? AND p.deleted_at IS NULL`).get(id) as
+      | PolicyWithRelationsRow
+      | undefined;
+  },
+
+  update(id: string, fields: UpdatePolicyFields, now: number): boolean {
+    const assignments: string[] = [];
+    const params: Record<string, string | number | null> = { id, now };
+    if (fields.title !== undefined) {
+      assignments.push('title = @title');
+      params.title = fields.title;
+    }
+    if (fields.description !== undefined) {
+      assignments.push('description = @description');
+      params.description = fields.description;
+    }
+    if (fields.category !== undefined) {
+      assignments.push('category = @category');
+      params.category = fields.category;
+    }
+    assignments.push('updated_at = @now');
+    const result = getDatabase()
+      .prepare(`UPDATE policies SET ${assignments.join(', ')} WHERE id = @id AND deleted_at IS NULL`)
+      .run(params);
+    return result.changes === 1;
+  },
+
+  softDelete(id: string, now: number): boolean {
+    const result = getDatabase()
+      .prepare('UPDATE policies SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL')
+      .run(now, now, id);
+    return result.changes === 1;
   },
 
   list(filters: PolicyListFilters, limit: number, offset: number): PolicyWithRelationsRow[] {

@@ -1,4 +1,12 @@
-import type { IngestionStatus, OtpPurpose, PolicyStatus, SessionRevocationReason, UserRole } from '../config/constants.js';
+import type {
+  IngestionJobStatus,
+  IngestionStage,
+  IngestionStatus,
+  OtpPurpose,
+  PolicyStatus,
+  SessionRevocationReason,
+  UserRole,
+} from '../config/constants.js';
 
 export const TABLES = {
   USERS: 'users',
@@ -7,6 +15,12 @@ export const TABLES = {
   REFRESH_SESSIONS: 'refresh_sessions',
   POLICIES: 'policies',
   POLICY_VERSIONS: 'policy_versions',
+  INGESTION_JOBS: 'ingestion_jobs',
+  POLICY_VERSION_PAGES: 'policy_version_pages',
+  POLICY_CHUNKS: 'policy_chunks',
+  POLICY_CHUNKS_FTS: 'policy_chunks_fts',
+  POLICY_CHUNK_VECTORS: 'policy_chunk_vectors',
+  VECTOR_INDEX_METADATA: 'vector_index_metadata',
   SCHEMA_MIGRATIONS: 'schema_migrations',
 } as const;
 
@@ -69,6 +83,7 @@ export interface PolicyRow {
   created_by: string;
   created_at: number;
   updated_at: number;
+  deleted_at: number | null;
 }
 
 export interface PolicyVersionRow {
@@ -79,5 +94,47 @@ export interface PolicyVersionRow {
   storage_path: string | null;
   file_hash: string | null;
   ingestion_status: IngestionStatus;
+  created_at: number;
+}
+
+export interface IngestionJobRow {
+  id: string;
+  policy_version_id: string;
+  status: IngestionJobStatus;
+  stage: IngestionStage;
+  attempts: number;
+  error_message: string | null;
+  worker_id: string | null;
+  heartbeat_at: number | null;
+  next_run_at: number;
+  page_count: number | null;
+  empty_page_count: number | null;
+  chunk_count: number | null;
+  started_at: number | null;
+  completed_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface PolicyVersionPageRow {
+  policy_version_id: string;
+  page_number: number;
+  raw_text: string;
+  normalized_text: string;
+}
+
+export interface PolicyChunkRow {
+  id: string;
+  policy_id: string;
+  policy_version_id: string;
+  chunk_index: number;
+  content: string;
+  section_title: string | null;
+  clause_identifier: string | null;
+  page_start: number;
+  page_end: number;
+  token_count: number;
+  embedding: Buffer;
+  embedding_model: string;
   created_at: number;
 }

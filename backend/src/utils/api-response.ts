@@ -3,6 +3,7 @@ import type { ErrorCode } from '../config/constants.js';
 
 export interface ApiSuccessResponse<T> {
   success: true;
+  message?: string;
   data: T;
 }
 
@@ -18,14 +19,14 @@ export interface ApiErrorResponse {
   error: ApiErrorBody;
 }
 
-export function successBody<T>(data: T): ApiSuccessResponse<T> {
-  return { success: true, data };
+export function successBody<T>(data: T, message?: string): ApiSuccessResponse<T> {
+  return message === undefined ? { success: true, data } : { success: true, message, data };
 }
 
 export function errorBody(error: ApiErrorBody): ApiErrorResponse {
   return { success: false, error };
 }
 
-export function sendSuccess<T>(reply: FastifyReply, data: T, statusCode = 200): FastifyReply {
-  return reply.status(statusCode).send(successBody(data));
+export function sendSuccess<T>(reply: FastifyReply, data: T, statusCode = 200, message?: string): FastifyReply {
+  return reply.status(statusCode).send(successBody(data, message));
 }

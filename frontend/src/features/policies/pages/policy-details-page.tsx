@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ConfirmDialog } from '../../../components/common/confirm-dialog';
 import { ErrorState } from '../../../components/common/error-state';
 import { FormAlert } from '../../../components/common/form-alert';
 import { Button } from '../../../components/ui/button';
 import { Modal } from '../../../components/ui/modal';
 import { Skeleton } from '../../../components/ui/skeleton';
-import { POLICY_ERROR_CODES, type PolicyVersion } from '../../../contracts/policy/policy.contract';
-import { usePolicy, usePolicyVersions } from '../../../hooks/use-policies';
+import { POLICY_ERROR_CODES, type Policy, type UploadPolicyVersionResult } from '../../../contracts/policy/policy.contract';
+import { useDeletePolicyMutation, usePolicy, usePolicyVersions } from '../../../hooks/use-policies';
 import { formatDateTime, getApiError, getApiErrorMessage } from '../../../lib/utils';
-import { PATHS } from '../../../routes/paths';
+import { PATHS, policyVersionPath } from '../../../routes/paths';
 import { IngestionStatusBadge, PolicyStatusBadge } from '../components/policy-status-badge';
+import { EditPolicyForm } from '../components/edit-policy-form';
 import { PolicyUpload } from '../components/policy-upload';
 import { PolicyVersionList } from '../components/policy-version-list';
 import { formatCategory } from '../policy-format';
@@ -23,11 +25,15 @@ function BackLink() {
 }
 
 export function PolicyDetailsPage() {
-  const { policyId } = useParams<{ policyId: string }>();
+  const { policyId = '' } = useParams<{ policyId: string }>();
+  const navigate = useNavigate();
   const policyQuery = usePolicy(policyId);
   const versionsQuery = usePolicyVersions(policyId);
-  const [isVersionOpen, setIsVersionOpen] = useState(false);
-  const [createdVersion, setCreatedVersion] = useState<PolicyVersion | null>(null);
+  const deleteMutation = useDeletePolicyMutation(policyId);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
   if (policyQuery.isPending) {
     return (
@@ -63,9 +69,25 @@ export function PolicyDetailsPage() {
   const policy = policyQuery.data;
   const current = policy.currentVersion;
 
-  function handleVersionCreated(version: PolicyVersion) {
-    setIsVersionOpen(false);
-    setCreatedVersion(version);
+  function handleUploaded(result: UploadPolicyVersionResult) {
+    setIsUploadOpen(false);
+    navigate(policyVersionPath(result.policyId, result.versionId));
+  }
+
+  function handleSaved(updated: Policy) {
+    setIsEditOpen(false);
+    setSavedMessage(`Policy “${updated.title}” saved.`);
+  }
+
+  function handleDelete() {
+    deleteMutation.mutate(undefined, {
+      onSuccess: () => navigate(PATHS.adminPolicies, { state: { deletedPolicyTitle: policy.title } }),
+    });
+  }
+
+  function closeDeleteDialog() {
+    setIsDeleteOpen(false);
+    deleteMutation.reset();
   }
 
   return (
@@ -80,15 +102,18 @@ export function PolicyDetailsPage() {
           </div>
           <p className="mt-1 text-sm text-slate-600">{formatCategory(policy.category)}</p>
         </div>
-        <Button onClick={() => setIsVersionOpen(true)}>Add new version</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setIsEditOpen(true)}>
+            Edit
+          </Button>
+          <Button variant="danger" onClick={() => setIsDeleteOpen(true)}>
+            Delete
+          </Button>
+          <Button onClick={() => setIsUploadOpen(true)}>Upload new version</Button>
+        </div>
       </div>
 
-      {createdVersion && (
-        <FormAlert tone="success">
-          Version {createdVersion.versionNumber} created with status {createdVersion.ingestionStatus}. It is not published or
-          searchable until ingestion completes.
-        </FormAlert>
-      )}
+      {savedMessage && <FormAlert tone="success">{savedMessage}</FormAlert>}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -161,13 +186,33 @@ export function PolicyDetailsPage() {
       </div>
 
       <Modal
-        open={isVersionOpen}
-        title="Add new version"
-        description={`This will create version ${(versionsQuery.data?.[0]?.versionNumber ?? 0) + 1} with status PENDING.`}
-        onClose={() => setIsVersionOpen(false)}
+        open={isUploadOpen}
+        title="Upload new version"
+        description={`The PDF will become version ${(versionsQuery.data?.[0]?.versionNumber ?? 0) + 1} once it is processed.`}
+        onClose={() => setIsUploadOpen(false)}
       >
-        <PolicyUpload policyId={policy.id} onSuccess={handleVersionCreated} onCancel={() => setIsVersionOpen(false)} />
+        <PolicyUpload policyId={policy.id} onSuccess={handleUploaded} onCancel={() => setIsUploadOpen(false)} />
       </Modal>
+
+      <Modal open={isEditOpen} title="Edit policy" onClose={() => setIsEditOpen(false)}>
+        <EditPolicyForm policy={policy} onSuccess={handleSaved} onCancel={() => setIsEditOpen(false)} />
+      </Modal>
+
+      <ConfirmDialog
+        open={isDeleteOpen}
+        title="Delete policy"
+        confirmLabel="Delete policy"
+        tone="danger"
+        isLoading={deleteMutation.isPending}
+        errorMessage={deleteMutation.isError ? getApiErrorMessage(deleteMutation.error) : null}
+        onConfirm={handleDelete}
+        onCancel={closeDeleteDialog}
+      >
+        <p>
+          “{policy.title}” will be removed from the policy list and from search. Unfinished ingestion jobs are cancelled. Its version
+          history is kept for auditing, but the policy cannot be restored from the admin console.
+        </p>
+      </ConfirmDialog>
     </section>
   );
 }

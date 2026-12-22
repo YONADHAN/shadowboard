@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { EmptyState } from '../../../components/common/empty-state';
 import { ErrorState } from '../../../components/common/error-state';
 import { FormAlert } from '../../../components/common/form-alert';
@@ -40,11 +40,20 @@ function readPage(value: string | null): number {
   return Number.isInteger(page) && page > 0 ? page : 1;
 }
 
+function readDeletedPolicyTitle(state: unknown): string | null {
+  if (typeof state === 'object' && state !== null && 'deletedPolicyTitle' in state && typeof state.deletedPolicyTitle === 'string') {
+    return state.deletedPolicyTitle;
+  }
+  return null;
+}
+
 export function PoliciesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchInput, setSearchInput] = useState(searchParams.get('search') ?? '');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createdPolicy, setCreatedPolicy] = useState<Policy | null>(null);
+  const location = useLocation();
+  const deletedPolicyTitle = readDeletedPolicyTitle(location.state);
   const debouncedSearch = useDebounce(searchInput.trim(), 300);
   const appliedSearch = useRef(searchInput.trim());
 
@@ -105,6 +114,8 @@ export function PoliciesPage() {
         </div>
         <Button onClick={() => setIsCreateOpen(true)}>Create policy</Button>
       </div>
+
+      {deletedPolicyTitle && !createdPolicy && <FormAlert tone="success">Policy “{deletedPolicyTitle}” deleted.</FormAlert>}
 
       {createdPolicy && (
         <FormAlert tone="success">

@@ -57,6 +57,21 @@ const envSchema = z
     SMTP_PASSWORD: z.string().optional(),
 
     RATE_LIMIT_ENABLED: booleanString.default(true),
+
+    STORAGE_DIR: z.string().min(1).default('./data/storage'),
+    MAX_UPLOAD_SIZE_MB: z.coerce.number().int().min(1).max(100).default(20),
+
+    EMBEDDING_PROVIDER: z.enum(['local', 'hash']).default('local'),
+    EMBEDDING_MODEL: z.string().min(1).default('Xenova/all-MiniLM-L6-v2'),
+    EMBEDDING_DIMENSIONS: z.coerce.number().int().min(8).max(4096).default(384),
+    EMBEDDING_CACHE_DIR: z.string().min(1).default('./data/models'),
+    EMBEDDING_BATCH_SIZE: z.coerce.number().int().min(1).max(256).default(16),
+
+    INGESTION_WORKER_ENABLED: booleanString.default(true),
+    INGESTION_POLL_INTERVAL_MS: z.coerce.number().int().min(100).max(60000).default(2000),
+    INGESTION_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+    INGESTION_RETRY_DELAY_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
+    INGESTION_LEASE_SECONDS: z.coerce.number().int().min(30).max(86400).default(600),
   })
   .transform((raw) => ({
     ...raw,

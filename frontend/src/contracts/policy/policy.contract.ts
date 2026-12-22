@@ -1,4 +1,5 @@
 import type { ApiSuccessResponse } from '../common/api-response';
+import type { IngestionJob } from '../ingestion/ingestion.contract';
 
 export const POLICY_STATUSES = ['ACTIVE', 'INACTIVE', 'ARCHIVED'] as const;
 export type PolicyStatus = (typeof POLICY_STATUSES)[number];
@@ -26,6 +27,15 @@ export const POLICY_LIMITS = {
   DESCRIPTION_MAX_LENGTH: 2000,
   FILENAME_MAX_LENGTH: 255,
 } as const;
+
+export const PDF_UPLOAD_RULES = {
+  MAX_SIZE_MB: Number(import.meta.env.VITE_MAX_UPLOAD_SIZE_MB) || 20,
+  ACCEPT: '.pdf,application/pdf',
+  ALLOWED_MIME_TYPES: ['application/pdf', 'application/x-pdf', ''],
+  UPLOAD_TIMEOUT_MS: 120000,
+} as const;
+
+export const CHUNK_PAGE_SIZE = 10;
 
 export interface PolicyVersion {
   id: string;
@@ -78,6 +88,52 @@ export interface CreatePolicyRequest {
   category: PolicyCategory;
 }
 
+export interface UpdatePolicyRequest {
+  title?: string;
+  description?: string | null;
+  category?: PolicyCategory;
+}
+
+export interface DeletedPolicy {
+  id: string;
+  deletedAt: string;
+  removedIndexEntries: number;
+}
+
+export interface UploadPolicyVersionResult {
+  jobId: string;
+  policyId: string;
+  versionId: string;
+  versionNumber: number;
+  status: 'PENDING';
+}
+
+export interface PolicyVersionDetails extends PolicyVersion {
+  isCurrent: boolean;
+  pageCount: number;
+  chunkCount: number;
+  latestJob: IngestionJob | null;
+}
+
+export interface PolicyChunk {
+  id: string;
+  policyId: string;
+  policyVersionId: string;
+  chunkIndex: number;
+  content: string;
+  sectionTitle: string | null;
+  clauseIdentifier: string | null;
+  pageStart: number;
+  pageEnd: number;
+  tokenCount: number;
+  createdAt: string;
+}
+
+export interface PolicyChunkListData {
+  items: PolicyChunk[];
+  pagination: PaginationMeta;
+}
+
 export interface CreatePolicyVersionRequest {
   original_filename: string | null;
   storage_path: string | null;
@@ -88,7 +144,12 @@ export type PolicyListResponse = ApiSuccessResponse<PolicyListData>;
 export type PolicyResponse = ApiSuccessResponse<Policy>;
 export type PolicyVersionResponse = ApiSuccessResponse<PolicyVersion>;
 export type PolicyVersionListResponse = ApiSuccessResponse<PolicyVersion[]>;
+export type DeletedPolicyResponse = ApiSuccessResponse<DeletedPolicy>;
+export type UploadPolicyVersionResponse = ApiSuccessResponse<UploadPolicyVersionResult>;
+export type PolicyVersionDetailsResponse = ApiSuccessResponse<PolicyVersionDetails>;
+export type PolicyChunkListResponse = ApiSuccessResponse<PolicyChunkListData>;
 
 export const POLICY_ERROR_CODES = {
   POLICY_NOT_FOUND: 'POLICY_NOT_FOUND',
+  POLICY_VERSION_NOT_FOUND: 'POLICY_VERSION_NOT_FOUND',
 } as const;

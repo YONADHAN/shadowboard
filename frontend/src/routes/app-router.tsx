@@ -7,6 +7,7 @@ import { AdminDashboard } from '../features/dashboard/pages/admin-dashboard';
 import { UserDashboard } from '../features/dashboard/pages/user-dashboard';
 import { PoliciesPage } from '../features/policies/pages/policies-page';
 import { PolicyDetailsPage } from '../features/policies/pages/policy-details-page';
+import { PolicyVersionPage } from '../features/policies/pages/policy-version-page';
 import { PATHS } from './paths';
 import { PublicOnlyRoute } from './public-routes';
 import { RoleGuard } from './role-guard';
@@ -35,6 +36,7 @@ const router = createBrowserRouter([
           { path: PATHS.admin, element: <AdminDashboard /> },
           { path: PATHS.adminPolicies, element: <PoliciesPage /> },
           { path: PATHS.adminPolicyDetails, element: <PolicyDetailsPage /> },
+          { path: PATHS.adminPolicyVersion, element: <PolicyVersionPage /> },
         ],
       },
     ],

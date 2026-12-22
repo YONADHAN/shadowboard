@@ -14,42 +14,24 @@ import { useCreatePolicyMutation } from '../../../hooks/use-policies';
 import { getApiError, getApiErrorMessage } from '../../../lib/utils';
 import { FormAlert } from '../../../components/common/form-alert';
 import { formatCategory } from '../policy-format';
-
-type FormValues = { title: string; description: string; category: PolicyCategory | '' };
-type FieldErrors = Partial<Record<keyof FormValues, string>>;
+import {
+  hasErrors,
+  serverPolicyFieldErrors,
+  validatePolicyForm,
+  type PolicyFieldErrors,
+  type PolicyFormValues,
+} from '../policy-validation';
 
 const CATEGORY_OPTIONS = POLICY_CATEGORIES.map((category) => ({ value: category, label: formatCategory(category) }));
 
-function validate(values: FormValues): FieldErrors {
-  const errors: FieldErrors = {};
-  const title = values.title.trim();
-  if (!title) {
-    errors.title = 'Title is required';
-  } else if (title.length > POLICY_LIMITS.TITLE_MAX_LENGTH) {
-    errors.title = `Title must be at most ${POLICY_LIMITS.TITLE_MAX_LENGTH} characters`;
-  }
-  if (values.description.trim().length > POLICY_LIMITS.DESCRIPTION_MAX_LENGTH) {
-    errors.description = `Description must be at most ${POLICY_LIMITS.DESCRIPTION_MAX_LENGTH} characters`;
-  }
-  if (!values.category) {
-    errors.category = 'Category is required';
-  }
-  return errors;
-}
-
 export function CreatePolicyForm({ onSuccess, onCancel }: { onSuccess: (policy: Policy) => void; onCancel: () => void }) {
-  const [values, setValues] = useState<FormValues>({ title: '', description: '', category: '' });
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [values, setValues] = useState<PolicyFormValues>({ title: '', description: '', category: '' });
+  const [fieldErrors, setFieldErrors] = useState<PolicyFieldErrors>({});
   const createMutation = useCreatePolicyMutation();
 
-  const serverFieldErrors: FieldErrors = {};
-  for (const detail of getApiError(createMutation.error)?.details ?? []) {
-    if (detail.field === 'title' || detail.field === 'description' || detail.field === 'category') {
-      serverFieldErrors[detail.field] ??= detail.message;
-    }
-  }
+  const serverFieldErrors = serverPolicyFieldErrors(getApiError(createMutation.error)?.details);
 
-  function update<K extends keyof FormValues>(field: K, value: FormValues[K]) {
+  function update<K extends keyof PolicyFormValues>(field: K, value: PolicyFormValues[K]) {
     setValues((current) => ({ ...current, [field]: value }));
     setFieldErrors((current) => ({ ...current, [field]: undefined }));
   }
@@ -59,9 +41,9 @@ export function CreatePolicyForm({ onSuccess, onCancel }: { onSuccess: (policy: 
     if (createMutation.isPending) {
       return;
     }
-    const errors = validate(values);
+    const errors = validatePolicyForm(values);
     setFieldErrors(errors);
-    if (Object.values(errors).some(Boolean) || !values.category) {
+    if (hasErrors(errors) || !values.category) {
       return;
     }
     const request: CreatePolicyRequest = {

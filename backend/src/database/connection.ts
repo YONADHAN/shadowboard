@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
+import * as sqliteVec from 'sqlite-vec';
 
 export type DatabaseConnection = Database.Database;
 
@@ -17,6 +18,7 @@ export function openDatabase(databasePath: string): DatabaseConnection {
   }
 
   const db = new Database(databasePath);
+  sqliteVec.load(db);
   if (!isMemory) {
     db.pragma('journal_mode = WAL');
   }

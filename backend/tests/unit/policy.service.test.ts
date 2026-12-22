@@ -5,6 +5,7 @@ import { runMigrations } from '../../src/database/init.js';
 import { userRepository } from '../../src/repositories/user.repository.js';
 import { createPolicySchema, createPolicyVersionSchema, listPoliciesQuerySchema } from '../../src/schemas/policy.schema.js';
 import { policyService } from '../../src/services/policy.service.js';
+import { publishTextVersion } from '../helpers/ingestion.js';
 
 let adminId: string;
 
@@ -71,10 +72,10 @@ describe('policyService.createVersion', () => {
     expect(count.count).toBe(0);
   });
 
-  it('never replaces the current version with a pending one', () => {
+  it('never replaces the current version with a pending one', async () => {
     const policy = newPolicy();
     const v1 = policyService.createVersion(policy.id, emptyVersion, adminId);
-    policyService.completeVersionIngestion(v1.id);
+    await publishTextVersion(policy.id, v1.id);
 
     policyService.createVersion(policy.id, emptyVersion, adminId);
 
@@ -82,25 +83,27 @@ describe('policyService.createVersion', () => {
   });
 });
 
-describe('policyService.completeVersionIngestion', () => {
-  it('publishes a READY version as current', () => {
+describe('version publication', () => {
+  it('publishes a READY version as current', async () => {
     const policy = newPolicy();
     const v1 = policyService.createVersion(policy.id, emptyVersion, adminId);
 
-    const updated = policyService.completeVersionIngestion(v1.id);
+    const result = await publishTextVersion(policy.id, v1.id);
 
-    expect(updated.currentVersion).toMatchObject({ id: v1.id, versionNumber: 1, ingestionStatus: 'READY' });
+    expect(result.outcome).toBe('PUBLISHED');
+    expect(policyService.getPolicy(policy.id).currentVersion).toMatchObject({ id: v1.id, versionNumber: 1, ingestionStatus: 'READY' });
   });
 
-  it('keeps the highest READY version current when an older version finishes later', () => {
+  it('keeps the highest READY version current when an older version finishes later', async () => {
     const policy = newPolicy();
     const v1 = policyService.createVersion(policy.id, emptyVersion, adminId);
     const v2 = policyService.createVersion(policy.id, emptyVersion, adminId);
 
-    policyService.completeVersionIngestion(v2.id);
-    const afterOlder = policyService.completeVersionIngestion(v1.id);
+    await publishTextVersion(policy.id, v2.id);
+    const older = await publishTextVersion(policy.id, v1.id);
 
-    expect(afterOlder.currentVersion?.id).toBe(v2.id);
+    expect(older.outcome).toBe('STORED');
+    expect(policyService.getPolicy(policy.id).currentVersion?.id).toBe(v2.id);
   });
 });
 

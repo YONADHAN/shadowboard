@@ -1,11 +1,13 @@
+import { Link } from 'react-router-dom';
 import { EmptyState } from '../../../components/common/empty-state';
 import type { PolicyVersion } from '../../../contracts/policy/policy.contract';
 import { formatDateTime } from '../../../lib/utils';
+import { policyVersionPath } from '../../../routes/paths';
 import { IngestionStatusBadge } from './policy-status-badge';
 
 export function PolicyVersionList({ versions, currentVersionId }: { versions: PolicyVersion[]; currentVersionId: string | null }) {
   if (versions.length === 0) {
-    return <EmptyState title="No versions yet" message="Add a version to start the policy's history." />;
+    return <EmptyState title="No versions yet" message="Upload a PDF to start the policy's history." />;
   }
 
   return (
@@ -16,7 +18,9 @@ export function PolicyVersionList({ versions, currentVersionId }: { versions: Po
           <li key={version.id} className="flex items-center justify-between gap-4 px-4 py-3">
             <div className="min-w-0">
               <p className="text-sm font-medium text-slate-900">
-                Version {version.versionNumber}
+                <Link to={policyVersionPath(version.policyId, version.id)} className="hover:underline">
+                  Version {version.versionNumber}
+                </Link>
                 {isCurrent && <span className="ml-2 text-xs font-semibold text-emerald-700">Current</span>}
               </p>
               <p className="truncate text-xs text-slate-500">

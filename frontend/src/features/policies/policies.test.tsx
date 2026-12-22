@@ -251,35 +251,4 @@ describe('PolicyDetailsPage', () => {
 
     expect(await screen.findByText('Policy not found')).toBeInTheDocument();
   });
-
-  it('creates a version and shows it as PENDING without publishing it', async () => {
-    const user = userEvent.setup();
-    const pending = makeVersion({ id: 'v1', versionNumber: 1, originalFilename: 'information-security-v2.pdf' });
-    mockedService.getPolicy.mockResolvedValue(makePolicy());
-    mockedService.listPolicyVersions.mockResolvedValueOnce([]).mockResolvedValue([pending]);
-    mockedService.createPolicyVersion.mockResolvedValue(pending);
-    renderAt(`/admin/policies/${POLICY_ID}`);
-    await screen.findByText('No versions yet');
-
-    await user.click(screen.getByRole('button', { name: 'Add new version' }));
-    const dialog = screen.getByRole('dialog', { name: 'Add new version' });
-    await user.click(within(dialog).getByRole('button', { name: 'Create version' }));
-    expect(within(dialog).getByText('Filename is required')).toBeInTheDocument();
-    expect(mockedService.createPolicyVersion).not.toHaveBeenCalled();
-
-    await user.type(within(dialog).getByLabelText('Original filename'), 'information-security-v2.pdf');
-    await user.click(within(dialog).getByRole('button', { name: 'Create version' }));
-
-    expect(mockedService.createPolicyVersion).toHaveBeenCalledWith(POLICY_ID, {
-      original_filename: 'information-security-v2.pdf',
-      storage_path: null,
-      file_hash: null,
-    });
-    expect(await screen.findByText(/Version 1 created with status PENDING/)).toBeInTheDocument();
-    const history = await screen.findByRole('list', { name: 'Version history' });
-    expect(within(history).getByText('PENDING')).toBeInTheDocument();
-    expect(within(history).getByText('Not published')).toBeInTheDocument();
-    expect(within(history).queryByText('Current')).not.toBeInTheDocument();
-    expect(screen.getByText(/No published version yet/)).toBeInTheDocument();
-  });
 });

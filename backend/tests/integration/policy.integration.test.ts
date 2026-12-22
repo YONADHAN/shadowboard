@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { policyService } from '../../src/services/policy.service.js';
+import { publishTextVersion } from '../helpers/ingestion.js';
 import { createTestApp, createVerifiedAdmin, db, loginOk, registerAndVerify } from '../helpers/test-app.js';
 
 let app: FastifyInstance;
@@ -272,7 +272,7 @@ describe('POST /api/policies/:id/versions', () => {
     const detailWhilePending = await app.inject({ method: 'GET', url: `/api/policies/${policy.id}`, headers: asAdmin() });
     expect(detailWhilePending.json().data.currentVersion).toBeNull();
 
-    policyService.completeVersionIngestion(v1.id);
+    await publishTextVersion(policy.id, v1.id);
     await createVersion(policy.id, { original_filename: 'v2.pdf' });
 
     const detail = await app.inject({ method: 'GET', url: `/api/policies/${policy.id}`, headers: asAdmin() });

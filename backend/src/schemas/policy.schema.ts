@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { POLICY_CATEGORIES, POLICY_LIMITS, POLICY_STATUSES } from '../config/constants.js';
+import { CHUNK_PAGE_SIZE, POLICY_CATEGORIES, POLICY_LIMITS, POLICY_STATUSES } from '../config/constants.js';
 
 const blankToUndefined = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? undefined : value);
 const blankToNull = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? null : value);
@@ -35,6 +35,25 @@ export const createPolicySchema = z.strictObject({
   category: categorySchema,
 });
 
+export const updatePolicySchema = z
+  .strictObject({
+    title: createPolicySchema.shape.title.optional(),
+    description: z.preprocess(
+      blankToNull,
+      z
+        .string()
+        .trim()
+        .max(POLICY_LIMITS.DESCRIPTION_MAX_LENGTH, `Description must be at most ${POLICY_LIMITS.DESCRIPTION_MAX_LENGTH} characters`)
+        .nullable()
+        .optional(),
+    ),
+    category: categorySchema.optional(),
+  })
+  .refine(
+    (value) => value.title !== undefined || value.description !== undefined || value.category !== undefined,
+    'Provide at least one of title, description or category',
+  );
+
 export const listPoliciesQuerySchema = z.object({
   page: z.preprocess(blankToUndefined, z.coerce.number().int().min(1, 'Page must be at least 1').default(1)),
   limit: z.preprocess(
@@ -56,6 +75,24 @@ export const listPoliciesQuerySchema = z.object({
 
 export const policyIdParamsSchema = z.strictObject({
   id: z.uuid({ error: 'Policy id must be a valid UUID' }),
+});
+
+export const policyVersionParamsSchema = z.strictObject({
+  id: z.uuid({ error: 'Policy id must be a valid UUID' }),
+  versionId: z.uuid({ error: 'Version id must be a valid UUID' }),
+});
+
+export const listChunksQuerySchema = z.object({
+  page: z.preprocess(blankToUndefined, z.coerce.number().int().min(1, 'Page must be at least 1').default(1)),
+  limit: z.preprocess(
+    blankToUndefined,
+    z.coerce
+      .number()
+      .int()
+      .min(1, 'Limit must be at least 1')
+      .max(CHUNK_PAGE_SIZE.MAX, `Limit must be at most ${CHUNK_PAGE_SIZE.MAX}`)
+      .default(CHUNK_PAGE_SIZE.DEFAULT),
+  ),
 });
 
 const FILENAME_FORBIDDEN = /[\\/\u0000-\u001f\u007f]/;
@@ -101,6 +138,9 @@ export const createPolicyVersionSchema = z.strictObject({
 });
 
 export type CreatePolicyInput = z.infer<typeof createPolicySchema>;
+export type UpdatePolicyInput = z.infer<typeof updatePolicySchema>;
 export type ListPoliciesQuery = z.infer<typeof listPoliciesQuerySchema>;
 export type PolicyIdParams = z.infer<typeof policyIdParamsSchema>;
+export type PolicyVersionParams = z.infer<typeof policyVersionParamsSchema>;
+export type ListChunksQuery = z.infer<typeof listChunksQuerySchema>;
 export type CreatePolicyVersionInput = z.infer<typeof createPolicyVersionSchema>;

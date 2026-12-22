@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { ANALYSIS, ANALYSIS_STATUSES, RISK_LEVELS } from '../config/constants.js';
 
+const NON_VIOLATION_RISK_LEVELS: readonly string[] = ['LOW', 'UNDETERMINED'];
+
 const text = (max: number) => z.string().trim().min(1).max(max);
 
 const violationSchema = z.object({
@@ -29,6 +31,9 @@ export const analysisOutputSchema = z
     }
     if (value.status !== 'POTENTIAL_VIOLATION' && value.violations.length > 0) {
       ctx.addIssue({ code: 'custom', path: ['violations'], message: 'Only POTENTIAL_VIOLATION may list violations' });
+    }
+    if ((value.status === 'NO_POLICY_VIOLATION_IDENTIFIED' || value.status === 'ANALYSIS_COMPLETED') && !NON_VIOLATION_RISK_LEVELS.includes(value.riskLevel)) {
+      ctx.addIssue({ code: 'custom', path: ['riskLevel'], message: `${value.status} requires riskLevel LOW or UNDETERMINED` });
     }
     if (value.status === 'INSUFFICIENT_INFORMATION' && value.riskLevel !== 'UNDETERMINED') {
       ctx.addIssue({ code: 'custom', path: ['riskLevel'], message: 'INSUFFICIENT_INFORMATION requires riskLevel UNDETERMINED' });

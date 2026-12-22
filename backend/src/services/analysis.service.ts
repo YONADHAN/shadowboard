@@ -1,8 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { ANALYSIS, ERROR_CODES, type AnalysisDecisionSource, type AnalysisStatus, type RiskLevel } from '../config/constants.js';
 import { runInTransaction } from '../database/connection.js';
-import { verifyCitations, type CitationRejection, type VerifiedViolation } from '../intelligence/citation-verifier.js';
-import { INJECTION_LIMITATION, containsInstructionPatterns } from '../intelligence/guardrails.js';
+import {
+  findUnsupportedClauseReferences,
+  verifyCitations,
+  type CitationRejection,
+  type VerifiedViolation,
+} from '../intelligence/citation-verifier.js';
+import { EVIDENCE_INJECTION_LIMITATION, INJECTION_LIMITATION, containsInstructionPatterns } from '../intelligence/guardrails.js';
 import { LlmError, llmClient, type LlmCompletion } from '../intelligence/llm-client.js';
 import { parseAnalysisOutput, type AnalysisOutput } from '../intelligence/output-validator.js';
 import { buildAnalysisPrompt } from '../intelligence/prompt-builder.js';
@@ -199,7 +204,12 @@ function assertEvidenceStillEligible(items: EvidenceItem[]): void {
   }
 }
 
-function buildLimitations(output: AnalysisOutput, rejected: CitationRejection[], injectionSuspected: boolean): string[] {
+function buildLimitations(
+  output: AnalysisOutput,
+  rejected: CitationRejection[],
+  injectionSuspected: boolean,
+  evidenceInjectionSuspected: boolean,
+): string[] {
   const limitations = [...output.limitations];
   if (rejected.length > 0) {
     limitations.push(
@@ -208,6 +218,9 @@ function buildLimitations(output: AnalysisOutput, rejected: CitationRejection[],
   }
   if (injectionSuspected && !limitations.some((item) => /instruction/i.test(item))) {
     limitations.push(INJECTION_LIMITATION);
+  }
+  if (evidenceInjectionSuspected) {
+    limitations.push(EVIDENCE_INJECTION_LIMITATION);
   }
   return limitations.slice(0, ANALYSIS.MAX_LIST_ITEMS + 2);
 }
@@ -221,6 +234,8 @@ async function requestCompletion(bundle: EvidenceBundle, requestId: string | und
     logger.warn(
       {
         requestId,
+        outcome: 'LLM_FAILED',
+        failureCategory: 'LLM',
         llmFailure: error instanceof LlmError ? error.reason : 'UNKNOWN',
         providerStatus: error instanceof LlmError ? error.providerStatus : null,
         model: llmClient.modelName(),
@@ -310,12 +325,32 @@ export const analysisService = {
   async create(rawQuery: string, context: CreateAnalysisContext): Promise<AnalysisDetailDto> {
     const startedAt = performance.now();
     const requestId = context.requestId;
-    const bundle = await evidenceService.gather(rawQuery, { requestId });
+    let bundle: EvidenceBundle;
+    try {
+      bundle = await evidenceService.gather(rawQuery, { requestId });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === ERROR_CODES.RETRIEVAL_UNAVAILABLE) {
+        logger.error(
+          { requestId, outcome: 'RETRIEVAL_UNAVAILABLE', failureCategory: 'RETRIEVAL', durationMs: Math.round(performance.now() - startedAt) },
+          'Analysis failed because policy retrieval was unavailable',
+        );
+      }
+      throw error;
+    }
     const query = bundle.query;
     const baseLog = {
       requestId,
       ...describeQueryForLogs(query),
       retrievalDurationMs: bundle.retrieval.durationMs,
+      queryUnderstandingDurationMs: bundle.retrieval.queryUnderstandingDurationMs,
+      embeddingDurationMs: bundle.retrieval.embeddingDurationMs,
+      bm25DurationMs: bundle.retrieval.bm25DurationMs,
+      vectorDurationMs: bundle.retrieval.vectorDurationMs,
+      fusionDurationMs: bundle.retrieval.fusionDurationMs,
+      gateDurationMs: bundle.retrieval.gateDurationMs,
+      gateRejectedCount: bundle.retrieval.gateRejectedCount,
+      selectionDurationMs: bundle.selectionDurationMs,
+      skippedEvidenceCount: bundle.skipped.length,
       gateReason: bundle.gateReason,
       rerankStatus: bundle.rerank.status,
       rerankDurationMs: bundle.rerank.durationMs,
@@ -328,18 +363,19 @@ export const analysisService = {
     if (bundle.status !== 'EVIDENCE_FOUND' || bundle.evidence.length === 0) {
       const saved = saveInsufficient(context, query);
       logger.info(
-        { ...baseLog, analysisId: saved.id, outcome: 'INSUFFICIENT_EVIDENCE', durationMs: Math.round(performance.now() - startedAt) },
+        { ...baseLog, analysisId: saved.id, outcome: 'INSUFFICIENT_EVIDENCE', abstentionReason: bundle.gateReason, durationMs: Math.round(performance.now() - startedAt) },
         'Analysis completed without language model',
       );
       return toDetail(saved);
     }
 
     if (!llmClient.isConfigured()) {
-      logger.error({ ...baseLog, outcome: 'LLM_NOT_CONFIGURED' }, 'Analysis language model is not configured');
+      logger.error({ ...baseLog, outcome: 'LLM_NOT_CONFIGURED', failureCategory: 'LLM' }, 'Analysis language model is not configured');
       throw toLlmApiError(new LlmError('NOT_CONFIGURED', 'The language model provider is not configured'));
     }
 
     const injectionSuspected = containsInstructionPatterns(query);
+    const evidenceInjectionSuspected = bundle.evidence.some((item) => containsInstructionPatterns(item.content));
     const completion = await requestCompletion(bundle, requestId);
     const llmLog = {
       ...baseLog,
@@ -349,24 +385,41 @@ export const analysisService = {
       completionTokens: completion.usage?.completionTokens ?? null,
       totalTokens: completion.usage?.totalTokens ?? null,
       injectionSuspected,
+      evidenceInjectionSuspected,
     };
 
     const parsed = parseAnalysisOutput(completion.content);
     if (!parsed.valid) {
-      logger.warn({ ...llmLog, outcome: parsed.reason, validationIssues: parsed.issues }, 'Analysis output failed validation');
+      logger.warn({ ...llmLog, outcome: parsed.reason, failureCategory: 'MODEL_OUTPUT', validationIssues: parsed.issues }, 'Analysis output failed validation');
       throw invalidOutputError();
     }
     const output = parsed.output;
+    const citationStartedAt = performance.now();
     const citations = verifyCitations(output.violations, bundle.evidence);
+    const unsupportedReferences = findUnsupportedClauseReferences(
+      [
+        output.summary,
+        ...output.recommendedActions.flatMap((item) => [item.action, item.reason]),
+        ...output.missingInformation,
+        ...output.limitations,
+      ],
+      bundle.evidence,
+    );
     const citationLog = {
       ...llmLog,
+      citationVerificationDurationMs: Math.round((performance.now() - citationStartedAt) * 100) / 100,
+      unsupportedClauseReferenceCount: unsupportedReferences.length,
       citedCount: output.violations.length,
       verifiedCitationCount: citations.verified.length,
       rejectedCitations: citations.rejected.map((item) => ({ evidenceId: item.evidenceId, reason: item.reason })),
       duplicateCitationCount: citations.duplicateCount,
     };
+    if (unsupportedReferences.length > 0) {
+      logger.warn({ ...citationLog, outcome: 'UNSUPPORTED_CLAUSE_REFERENCE', failureCategory: 'CITATION' }, 'Analysis mentioned clauses that were not supplied as evidence');
+      throw invalidOutputError();
+    }
     if (output.status === 'POTENTIAL_VIOLATION' && citations.verified.length === 0) {
-      logger.warn({ ...citationLog, outcome: 'CITATION_VALIDATION_FAILED' }, 'Analysis citations could not be verified');
+      logger.warn({ ...citationLog, outcome: 'CITATION_VALIDATION_FAILED', failureCategory: 'CITATION' }, 'Analysis citations could not be verified');
       throw citationFailedError();
     }
 
@@ -381,7 +434,7 @@ export const analysisService = {
       risk_level: output.riskLevel,
       decision_source: 'LLM',
       missing_information: JSON.stringify(output.missingInformation),
-      limitations: JSON.stringify(buildLimitations(output, citations.rejected, injectionSuspected)),
+      limitations: JSON.stringify(buildLimitations(output, citations.rejected, injectionSuspected, evidenceInjectionSuspected)),
       llm_model: completion.model,
       prompt_version: ANALYSIS.PROMPT_VERSION,
       created_at: now,
@@ -400,7 +453,7 @@ export const analysisService = {
       });
     } catch (error) {
       const outcome = error instanceof ApiError && error.code === ERROR_CODES.ANALYSIS_EVIDENCE_CHANGED ? 'EVIDENCE_CHANGED' : 'PERSISTENCE_FAILED';
-      logger.error({ ...citationLog, analysisId, outcome, err: error instanceof ApiError ? undefined : error }, 'Analysis could not be saved');
+      logger.error({ ...citationLog, analysisId, outcome, failureCategory: 'PERSISTENCE', err: error instanceof ApiError ? undefined : error }, 'Analysis could not be saved');
       throw error;
     }
 

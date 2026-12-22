@@ -46,6 +46,9 @@ export interface RetrievalMetadata {
   bm25DurationMs: number;
   embeddingDurationMs: number;
   vectorDurationMs: number;
+  queryUnderstandingDurationMs: number;
+  fusionDurationMs: number;
+  gateDurationMs: number;
 }
 
 export interface RetrievalResult {
@@ -140,9 +143,10 @@ export const retrievalService = {
     const query = validation.query;
     const limit = Math.min(Math.max(1, Math.trunc(options.limit)), RETRIEVAL.MAX_LIMIT);
     const thresholds = options.thresholds ?? getGateThresholds();
+    const startedAt = performance.now();
     const plan = planQuery(query, options.expansion);
     const variants = plan.variants.length > 0 ? plan.variants : [{ text: query, source: 'original' as const }];
-    const startedAt = performance.now();
+    const queryUnderstandingDurationMs = elapsedSince(startedAt);
 
     const embeddingStartedAt = performance.now();
     const embeddingsPromise = embedQueries(variants.map((variant) => variant.text));
@@ -156,6 +160,7 @@ export const retrievalService = {
     const vectorLists = runVectors(embeddings, options.requestId);
     const vectorDurationMs = elapsedSince(vectorStartedAt);
 
+    const fusionStartedAt = performance.now();
     const bm25 = aggregateBm25Lists(bm25Lists);
     const vector = aggregateVectorLists(vectorLists);
     const fused = fuseWithRrf(bm25, vector, RETRIEVAL.CANDIDATE_LIMIT, RETRIEVAL.RRF_K);
@@ -164,6 +169,8 @@ export const retrievalService = {
       const row = rows.get(match.chunkId);
       return row ? [toEvidence(match, row)] : [];
     });
+    const fusionDurationMs = elapsedSince(fusionStartedAt);
+    const gateStartedAt = performance.now();
 
     const gate = evaluateRelevanceAcrossVariants(
       variants.map((variant, index) => {
@@ -182,6 +189,7 @@ export const retrievalService = {
       }),
       thresholds,
     );
+    const gateDurationMs = elapsedSince(gateStartedAt);
     const supported = new Set(gate.supportedChunkIds);
     const results = gate.decision === 'EVIDENCE_FOUND' ? candidates.filter((candidate) => supported.has(candidate.chunkId)).slice(0, limit) : [];
     const durationMs = elapsedSince(startedAt);
@@ -199,6 +207,9 @@ export const retrievalService = {
         bm25DurationMs,
         embeddingDurationMs,
         vectorDurationMs,
+        queryUnderstandingDurationMs,
+        fusionDurationMs,
+        gateDurationMs,
         bm25ResultCount,
         vectorResultCount,
         uniqueCandidateCount: new Set([...bm25.map((match) => match.chunkId), ...vector.map((match) => match.chunkId)]).size,
@@ -233,6 +244,9 @@ export const retrievalService = {
         bm25DurationMs,
         embeddingDurationMs,
         vectorDurationMs,
+        queryUnderstandingDurationMs,
+        fusionDurationMs,
+        gateDurationMs,
       },
     };
   },

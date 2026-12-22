@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { verifyCitations, type CitableEvidence } from '../../src/intelligence/citation-verifier.js';
+import { findUnsupportedClauseReferences, verifyCitations, type CitableEvidence } from '../../src/intelligence/citation-verifier.js';
 
 const EVIDENCE: CitableEvidence[] = [
   {
@@ -86,5 +86,24 @@ describe('verifyCitations', () => {
 
   it('returns nothing for an empty violation list', () => {
     expect(verifyCitations([], EVIDENCE)).toEqual({ verified: [], rejected: [], duplicateCount: 0 });
+  });
+
+  it('rejects a violation whose explanation names a clause that was not supplied', () => {
+    const result = verifyCitations(
+      [
+        { evidenceId: 'E1', explanation: 'This also breaches FIN-9.9 on page 12.' },
+        { evidenceId: 'E2', explanation: 'The password was short, which conflicts with SEC-2.2 and relates to SEC-2.1.' },
+      ],
+      EVIDENCE,
+    );
+    expect(result.rejected).toEqual([{ index: 0, evidenceId: 'E1', reason: 'UNSUPPORTED_CLAUSE_REFERENCE' }]);
+    expect(result.verified.map((item) => item.evidenceId)).toEqual(['E2']);
+  });
+
+  it('finds clause references outside the supplied evidence, case-insensitively and across combined identifiers', () => {
+    const combined: CitableEvidence[] = [{ ...EVIDENCE[0]!, clauseIdentifier: 'SEC-2.1, SEC-2.4' }];
+    expect(findUnsupportedClauseReferences(['See sec-2.4 and SEC-2.1.', 'Unrelated ISO-27001 text and version 3.1'], combined)).toEqual([]);
+    expect(findUnsupportedClauseReferences(['Escalate under COC-4.1 and SEC-2.1'], combined)).toEqual(['COC-4.1']);
+    expect(findUnsupportedClauseReferences(['Anything at all mentioning SEC-1.1'], [])).toEqual(['SEC-1.1']);
   });
 });

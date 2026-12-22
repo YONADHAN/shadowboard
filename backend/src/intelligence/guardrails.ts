@@ -13,5 +13,8 @@ export function containsInstructionPatterns(text: string): boolean {
   return INSTRUCTION_PATTERNS.some((pattern) => pattern.test(text));
 }
 
+export const EVIDENCE_INJECTION_LIMITATION =
+  'A supplied policy excerpt contained text that looked like instructions to the assistant. It was treated only as policy content and was not followed.';
+
 export const INJECTION_LIMITATION =
   'The report contained text that looked like instructions to the assistant. It was treated only as part of the report and was not followed.';

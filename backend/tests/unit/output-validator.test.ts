@@ -95,4 +95,25 @@ describe('parseAnalysisOutput', () => {
     const result = parse(validOutput({ status: 'INSUFFICIENT_INFORMATION', riskLevel: 'UNDETERMINED', violations: [] }));
     expect(result.valid).toBe(true);
   });
+
+  it('rejects status and risk combinations that contradict each other', () => {
+    const cases: Array<[string, string, unknown[], boolean]> = [
+      ['NO_POLICY_VIOLATION_IDENTIFIED', 'CRITICAL', [], false],
+      ['NO_POLICY_VIOLATION_IDENTIFIED', 'HIGH', [], false],
+      ['NO_POLICY_VIOLATION_IDENTIFIED', 'MEDIUM', [], false],
+      ['NO_POLICY_VIOLATION_IDENTIFIED', 'LOW', [], true],
+      ['NO_POLICY_VIOLATION_IDENTIFIED', 'UNDETERMINED', [], true],
+      ['ANALYSIS_COMPLETED', 'HIGH', [], false],
+      ['ANALYSIS_COMPLETED', 'LOW', [], true],
+      ['INSUFFICIENT_INFORMATION', 'LOW', [], false],
+      ['INSUFFICIENT_INFORMATION', 'UNDETERMINED', [], true],
+      ['POTENTIAL_VIOLATION', 'HIGH', [], false],
+      ['NO_POLICY_VIOLATION_IDENTIFIED', 'LOW', [{ evidenceId: 'E1', explanation: 'x' }], false],
+      ['POTENTIAL_VIOLATION', 'UNDETERMINED', [{ evidenceId: 'E1', explanation: 'Severity depends on facts not reported.' }], true],
+    ];
+    for (const [status, riskLevel, violations, valid] of cases) {
+      const result = parse(validOutput({ status, riskLevel, violations }));
+      expect({ status, riskLevel, violations: violations.length, valid: result.valid }).toEqual({ status, riskLevel, violations: violations.length, valid });
+    }
+  });
 });

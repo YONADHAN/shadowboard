@@ -206,10 +206,31 @@ describe('AnalysisPage', () => {
     expect(within(result).queryByRole('list', { name: 'Potential violations' })).not.toBeInTheDocument();
   });
 
+  it('shows the reviewed source evidence for a result without violations', async () => {
+    mockedService.createAnalysis.mockResolvedValue(
+      analysis({ status: 'NO_POLICY_VIOLATION_IDENTIFIED', riskLevel: 'LOW', violations: [], summary: 'The reported gift appears to be below the limit.' }),
+    );
+    const user = userEvent.setup();
+    renderAt('/analysis');
+
+    await user.type(screen.getByLabelText('Incident description'), REPORT);
+    await user.click(screen.getByRole('button', { name: 'Analyse' }));
+
+    const result = await screen.findByRole('article', { name: 'Analysis result' });
+    expect(within(result).getByText('No policy violation identified')).toBeInTheDocument();
+    expect(within(result).queryByRole('list', { name: 'Potential violations' })).not.toBeInTheDocument();
+    expect(within(result).getByText('Policy evidence reviewed (1)')).toBeInTheDocument();
+    expect(within(result).getByText(/SEC-2.1 Passwords are personal and confidential/)).toBeInTheDocument();
+  });
+
   it.each([
     [429, 'ANALYSIS_RATE_LIMITED', 'The analysis service is busy. Please try again in a minute.'],
     [504, 'ANALYSIS_TIMEOUT', 'The analysis took too long to complete. Please try again.'],
     [502, 'ANALYSIS_CITATION_FAILED', 'The analysis cited policy text that could not be verified, so it was discarded. Please try again.'],
+    [503, 'RETRIEVAL_UNAVAILABLE', 'Policy search is temporarily unavailable. Please try again shortly.'],
+    [503, 'ANALYSIS_UNAVAILABLE', 'The analysis service is temporarily unavailable. Please try again later.'],
+    [502, 'ANALYSIS_INVALID_OUTPUT', 'The analysis could not be completed reliably. Please try again.'],
+    [409, 'ANALYSIS_EVIDENCE_CHANGED', 'A policy used in this analysis was updated or removed while it was running. Please submit the analysis again.'],
   ])('shows the server message for a %s error and keeps the form usable', async (status, code, message) => {
     mockedService.createAnalysis.mockRejectedValue(apiError(status, code, message));
     const user = userEvent.setup();

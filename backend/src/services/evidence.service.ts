@@ -53,6 +53,7 @@ export interface EvidenceBundle {
   evidence: EvidenceItem[];
   skipped: SelectionResult<RankedEvidence>['skipped'];
   totalTokens: number;
+  selectionDurationMs: number;
 }
 
 export interface EvidenceOptions {
@@ -81,14 +82,17 @@ export const evidenceService = {
         evidence: [],
         skipped: [],
         totalTokens: 0,
+        selectionDurationMs: 0,
       };
     }
     const reranked = await rerankCandidates(retrieval.query, retrieval.results, EVIDENCE_SELECTION.RERANK_CANDIDATE_LIMIT);
+    const selectionStartedAt = performance.now();
     const selection = selectEvidence(reranked.items, {
       maxItems: EVIDENCE_SELECTION.MAX_ITEMS,
       tokenBudget: EVIDENCE_SELECTION.TOKEN_BUDGET,
       nearDuplicateSimilarity: EVIDENCE_SELECTION.NEAR_DUPLICATE_SIMILARITY,
     });
+    const evidence = toEvidenceItems(selection.selected);
     return {
       status: 'EVIDENCE_FOUND',
       query: retrieval.query,
@@ -97,9 +101,10 @@ export const evidenceService = {
       rerank: { status: reranked.status, model: reranked.model, durationMs: reranked.durationMs, candidateCount: retrieval.results.length },
       ranked: reranked.items,
       selected: selection.selected,
-      evidence: toEvidenceItems(selection.selected),
+      evidence,
       skipped: selection.skipped,
       totalTokens: selection.totalTokens,
+      selectionDurationMs: Math.round((performance.now() - selectionStartedAt) * 100) / 100,
     };
   },
 };
